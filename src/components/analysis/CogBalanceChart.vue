@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import * as echarts from 'echarts'
+import { echarts } from '../../utils/echarts'
+import type { SeriesOption } from '../../utils/echarts'
 import { Crosshair } from 'lucide-vue-next'
 import { usePackingStore } from '../../stores/packingStore'
 
@@ -10,10 +11,9 @@ let chart: echarts.ECharts | null = null
 let ro: ResizeObserver | null = null
 
 const liveCoG = computed(() => store.liveCoG)
-const otherCoG = computed(() => store.otherResult.metrics.cog)
-const otherLabel = computed(() =>
-  store.activeAlgorithm === 'extreme-point' ? '层砌基线终态重心' : '极点法终态重心'
-)
+const epCoG = computed(() => store.extremePointResult.metrics.cog)
+const lyCoG = computed(() => store.layerBaselineResult.metrics.cog)
+const saCoG = computed(() => store.validAnnealingResult?.metrics.cog ?? null)
 
 function renderChart() {
   if (!chart) return
@@ -28,134 +28,177 @@ function renderChart() {
   const safeZMax = Math.round(halfW * (1 + store.constraints.cogSafeZRatio))
 
   const cur = liveCoG.value
-  const oth = otherCoG.value
   const curColor = cur.isBalanced ? '#10B981' : '#EF4444'
 
-  chart.setOption({
-    backgroundColor: '#090e1a',
-    animationDuration: 220,
-    grid: { left: 38, right: 14, top: 24, bottom: 26 },
-    tooltip: {
-      trigger: 'item',
-      backgroundColor: '#0b1220',
-      borderColor: '#334155',
-      textStyle: {
-        color: '#e2e8f0',
-        fontSize: 11,
-        fontFamily: 'JetBrains Mono, monospace',
+  const series: SeriesOption[] = []
+
+  // Reference hollow markers for non-active algorithms
+  if (store.activeAlgorithm !== 'layer-baseline') {
+    series.push({
+      name: '层砌基线终态重心',
+      type: 'scatter',
+      symbol: 'emptyCircle',
+      symbolSize: 9,
+      data: [[lyCoG.value.x, lyCoG.value.z]],
+      itemStyle: {
+        color: 'transparent',
+        borderColor: 'rgba(245, 158, 11, 0.75)',
+        borderWidth: 1.8,
       },
-      formatter: (params: { seriesName: string }) => {
-        if (params.seriesName === '当前动态重心') {
-          return `<strong>当前步骤重心 (#${store.currentStep})</strong><br/>坐标: (${cur.x}, ${cur.y}, ${cur.z}) mm<br/>ΔX: ${(cur.offsetXRatio * 100).toFixed(1)}% (限 ±${Math.round(store.constraints.cogSafeXRatio * 100)}%)<br/>ΔZ: ${(cur.offsetZRatio * 100).toFixed(1)}% (限 ±${Math.round(store.constraints.cogSafeZRatio * 100)}%)`
-        }
-        return `<strong>${otherLabel.value}</strong><br/>坐标: (${oth.x}, ${oth.y}, ${oth.z}) mm<br/>ΔX: ${(oth.offsetXRatio * 100).toFixed(1)}% · ΔZ: ${(oth.offsetZRatio * 100).toFixed(1)}%`
+      z: 3,
+    })
+  }
+
+  if (store.activeAlgorithm !== 'extreme-point') {
+    series.push({
+      name: '极点法终态重心',
+      type: 'scatter',
+      symbol: 'emptyCircle',
+      symbolSize: 10,
+      data: [[epCoG.value.x, epCoG.value.z]],
+      itemStyle: {
+        color: 'transparent',
+        borderColor: 'rgba(6, 182, 212, 0.8)',
+        borderWidth: 2,
       },
+      z: 4,
+    })
+  }
+
+  if (saCoG.value && store.activeAlgorithm !== 'ep-annealing') {
+    series.push({
+      name: '退火寻优终态重心',
+      type: 'scatter',
+      symbol: 'diamond',
+      symbolSize: 10,
+      data: [[saCoG.value.x, saCoG.value.z]],
+      itemStyle: {
+        color: 'rgba(168, 85, 247, 0.35)',
+        borderColor: '#c084fc',
+        borderWidth: 1.8,
+      },
+      z: 5,
+    })
+  }
+
+  // Active live CoG solid glowing point + safe zone + center crosshairs
+  series.push({
+    name: '当前动态重心',
+    type: 'scatter',
+    symbolSize: 12,
+    data: store.currentStep > 0 ? [[cur.x, cur.z]] : [],
+    itemStyle: {
+      color: curColor,
+      shadowBlur: 12,
+      shadowColor: curColor,
+      borderColor: '#0b111e',
+      borderWidth: 1.5,
     },
-    graphic: [
-      {
-        type: 'text',
-        left: 44,
-        top: 6,
-        style: {
-          text: '◀ 车头 (0mm)',
-          fill: '#64748b',
-          font: '500 9.5px Inter, sans-serif',
-        },
+    markArea: {
+      silent: true,
+      itemStyle: {
+        color: 'rgba(16, 185, 129, 0.13)',
+        borderColor: '#10B981',
+        borderWidth: 1.2,
+        borderType: 'dashed',
       },
-      {
-        type: 'text',
-        right: 18,
-        top: 6,
-        style: {
-          text: `车门 (${L}mm) ▶`,
-          fill: '#f59e0b',
-          font: '600 9.5px Inter, sans-serif',
-        },
-      },
-    ],
-    xAxis: {
-      type: 'value',
-      min: 0,
-      max: L,
-      splitNumber: 4,
-      axisLine: { lineStyle: { color: '#334155' } },
-      axisLabel: {
-        color: '#64748b',
-        fontSize: 9,
-        fontFamily: 'JetBrains Mono, monospace',
-        formatter: (v: number) => `${(v / 1000).toFixed(1)}m`,
-      },
-      splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } },
+      data: [
+        [
+          { xAxis: safeXMin, yAxis: safeZMin },
+          { xAxis: safeXMax, yAxis: safeZMax },
+        ],
+      ],
     },
-    yAxis: {
-      type: 'value',
-      min: 0,
-      max: W,
-      splitNumber: 4,
-      axisLine: { lineStyle: { color: '#334155' } },
-      axisLabel: {
-        color: '#64748b',
-        fontSize: 9,
-        fontFamily: 'JetBrains Mono, monospace',
-        formatter: (v: number) => `${(v / 1000).toFixed(1)}m`,
-      },
-      splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } },
+    markLine: {
+      silent: true,
+      symbol: 'none',
+      label: { show: false },
+      lineStyle: { color: '#475569', type: 'dotted', width: 1 },
+      data: [{ xAxis: halfL }, { yAxis: halfW }],
     },
-    series: [
-      {
-        name: otherLabel.value,
-        type: 'scatter',
-        symbol: 'emptyCircle',
-        symbolSize: 10,
-        data: [[oth.x, oth.z]],
-        itemStyle: {
-          color: 'transparent',
-          borderColor:
-            store.activeAlgorithm === 'extreme-point'
-              ? 'rgba(245, 158, 11, 0.72)'
-              : 'rgba(6, 182, 212, 0.72)',
-          borderWidth: 2,
-        },
-        z: 4,
-      },
-      {
-        name: '当前动态重心',
-        type: 'scatter',
-        symbolSize: 12,
-        data: store.currentStep > 0 ? [[cur.x, cur.z]] : [],
-        itemStyle: {
-          color: curColor,
-          shadowBlur: 12,
-          shadowColor: curColor,
-          borderColor: '#0b111e',
-          borderWidth: 1.5,
-        },
-        markArea: {
-          silent: true,
-          itemStyle: {
-            color: 'rgba(16, 185, 129, 0.13)',
-            borderColor: '#10B981',
-            borderWidth: 1.2,
-            borderType: 'dashed',
-          },
-          data: [
-            [
-              { xAxis: safeXMin, yAxis: safeZMin },
-              { xAxis: safeXMax, yAxis: safeZMax },
-            ],
-          ],
-        },
-        markLine: {
-          silent: true,
-          symbol: 'none',
-          label: { show: false },
-          lineStyle: { color: '#475569', type: 'dotted', width: 1 },
-          data: [{ xAxis: halfL }, { yAxis: halfW }],
-        },
-        z: 6,
-      },
-    ],
+    z: 6,
   })
+
+  chart.setOption(
+    {
+      backgroundColor: '#090e1a',
+      animationDuration: 220,
+      grid: { left: 38, right: 14, top: 24, bottom: 26 },
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: '#0b1220',
+        borderColor: '#334155',
+        textStyle: {
+          color: '#e2e8f0',
+          fontSize: 11,
+          fontFamily: 'JetBrains Mono, monospace',
+        },
+        formatter: (params: { seriesName: string }) => {
+          const target =
+            params.seriesName === '当前动态重心'
+              ? cur
+              : params.seriesName === '退火寻优终态重心' && saCoG.value
+                ? saCoG.value
+                : params.seriesName === '极点法终态重心'
+                  ? epCoG.value
+                  : lyCoG.value
+          return `<strong>${params.seriesName}</strong><br/>坐标: (${target.x}, ${target.y}, ${target.z}) mm<br/>ΔX: ${(target.offsetXRatio * 100).toFixed(1)}% · ΔZ: ${(target.offsetZRatio * 100).toFixed(1)}%`
+        },
+      },
+      graphic: [
+        {
+          type: 'text',
+          left: 44,
+          top: 6,
+          style: {
+            text: '◀ 车头 (0mm)',
+            fill: '#64748b',
+            font: '500 9.5px Inter, sans-serif',
+          },
+        },
+        {
+          type: 'text',
+          right: 18,
+          top: 6,
+          style: {
+            text: `车门 (${L}mm) ▶`,
+            fill: '#f59e0b',
+            font: '600 9.5px Inter, sans-serif',
+          },
+        },
+      ],
+      xAxis: {
+        type: 'value',
+        min: 0,
+        max: L,
+        splitNumber: 4,
+        axisLine: { lineStyle: { color: '#334155' } },
+        axisLabel: {
+          color: '#64748b',
+          fontSize: 9,
+          fontFamily: 'JetBrains Mono, monospace',
+          formatter: (v: number) => `${(v / 1000).toFixed(1)}m`,
+        },
+        splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } },
+      },
+      yAxis: {
+        type: 'value',
+        min: 0,
+        max: W,
+        splitNumber: 4,
+        axisLine: { lineStyle: { color: '#334155' } },
+        axisLabel: {
+          color: '#64748b',
+          fontSize: 9,
+          fontFamily: 'JetBrains Mono, monospace',
+          formatter: (v: number) => `${(v / 1000).toFixed(1)}m`,
+        },
+        splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } },
+      },
+      series,
+    },
+    true
+  )
 }
 
 onMounted(() => {
@@ -184,7 +227,9 @@ onBeforeUnmount(() => {
 watch(
   () => [
     liveCoG.value,
-    otherCoG.value,
+    epCoG.value,
+    lyCoG.value,
+    saCoG.value,
     store.container,
     store.constraints,
     store.activeAlgorithm,
@@ -219,27 +264,28 @@ watch(
       class="w-full h-[160px] rounded-md border border-slate-800/90 overflow-hidden"
     />
 
-    <!-- Legend & Exact Coordinate Strip -->
-    <div class="flex items-center justify-between text-[10px] text-slate-400 px-0.5">
-      <span class="flex items-center gap-1.5">
+    <!-- Dynamic 2/3-Algorithm Legend -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400 px-0.5">
+      <span class="flex items-center gap-1">
         <i
           :class="[
             'w-2.5 h-2.5 rounded-full inline-block',
             liveCoG.isBalanced ? 'bg-emerald-400' : 'bg-rose-400',
           ]"
         />
-        当前重心 (#{{ store.currentStep }})
+        当前 (#{{ store.currentStep }})
       </span>
-      <span class="flex items-center gap-1.5">
-        <i
-          :class="[
-            'w-2.5 h-2.5 rounded-full inline-block border-2',
-            store.activeAlgorithm === 'extreme-point'
-              ? 'border-amber-400'
-              : 'border-cyan-400',
-          ]"
-        />
-        对照算法终态
+      <span v-if="store.activeAlgorithm !== 'layer-baseline'" class="flex items-center gap-1">
+        <i class="w-2.5 h-2.5 rounded-full inline-block border-2 border-amber-400" />
+        层砌
+      </span>
+      <span v-if="store.activeAlgorithm !== 'extreme-point'" class="flex items-center gap-1">
+        <i class="w-2.5 h-2.5 rounded-full inline-block border-2 border-cyan-400" />
+        极点
+      </span>
+      <span v-if="saCoG && store.activeAlgorithm !== 'ep-annealing'" class="flex items-center gap-1 text-violet-300">
+        <i class="w-2 h-2 rotate-45 inline-block bg-violet-500/50 border border-violet-300" />
+        退火
       </span>
     </div>
 

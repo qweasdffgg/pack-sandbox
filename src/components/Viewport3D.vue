@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   Crosshair,
   Eye,
   FastForward,
+  Loader2,
   PanelLeftOpen,
   PanelRightOpen,
   Pause,
@@ -11,6 +12,8 @@ import {
   RotateCcw,
   SkipBack,
   SkipForward,
+  Sparkles,
+  X,
 } from 'lucide-vue-next'
 import type { CameraPreset } from '../types/packing'
 import { CATEGORY_LABELS } from '../presets/scenarios'
@@ -25,6 +28,34 @@ const hoveredEvent = ref<SceneHoverEvent | null>(null)
 
 // Plain non-reactive reference: Three.js objects NEVER enter Vue reactive Proxy!
 let sceneManager: SceneManager | null = null
+
+const saIterationBadge = computed<string | null>(() => {
+  if (store.activeAlgorithm !== 'ep-annealing') return null
+  const meta = store.currentResult.searchMeta
+  if (!meta) return null
+  const epVol = store.extremePointResult.metrics.volumeUtilization
+  const saVol = store.currentResult.metrics.volumeUtilization
+  const diffVol = Math.round((saVol - epVol) * 1000) / 10
+  const diffItems =
+    store.currentResult.metrics.loadedItems -
+    store.extremePointResult.metrics.loadedItems
+
+  if (diffVol > 0) {
+    return `SA · ${meta.iterations} 轮 · +${diffVol.toFixed(1)}% 空间`
+  }
+  if (diffItems > 0) {
+    return `SA · ${meta.iterations} 轮 · +${diffItems} 件`
+  }
+  return `SA · ${meta.iterations} 轮 · 重心精调`
+})
+
+const annealingProgressPct = computed(() => {
+  const p = store.annealingProgress
+  if (!p) return 0
+  const byTime = (p.elapsedMs / Math.max(1, p.budgetMs)) * 100
+  const byIter = (p.iterations / 280) * 100
+  return Math.min(99, Math.max(8, Math.round(Math.max(byTime, byIter))))
+})
 
 function syncFullScene(snapCamera = false) {
   if (!sceneManager) return
@@ -51,15 +82,16 @@ onMounted(() => {
       store.selectItem(itemId)
     },
   })
+  store.registerScreenshotCapture(() => sceneManager?.captureSnapshotPng() ?? null)
   syncFullScene(true)
 })
 
 onBeforeUnmount(() => {
+  store.registerScreenshotCapture(null)
   sceneManager?.dispose()
   sceneManager = null
 })
 
-// Re-sync container & boxes whenever solver result or active algorithm changes
 watch(
   () => [store.solveVersion, store.activeAlgorithm],
   () => {
@@ -67,7 +99,6 @@ watch(
   }
 )
 
-// Sync playback step smoothly (triggers easeOutCubic slide-in + smooth CoG lerp)
 watch(
   () => store.currentStep,
   (step) => {
@@ -144,7 +175,7 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
       v-if="store.rightCollapsed"
       type="button"
       @click="store.rightCollapsed = false"
-      title="展开右侧对比面板"
+      title="展开右侧分析面板"
       class="absolute right-2 top-1/2 -translate-y-1/2 z-20 p-1.5 rounded-md bg-slate-900/90 hover:bg-slate-800 text-cyan-300 border border-slate-700/80 shadow-lg cursor-pointer"
     >
       <PanelRightOpen class="w-4 h-4" />
@@ -155,8 +186,17 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
 
     <!-- TOP-CENTER FLOATING GLASSMORPHISM KPI STRIP -->
     <div
-      class="absolute top-3 left-1/2 -translate-x-1/2 z-10 max-w-[96%] bg-slate-950/80 backdrop-blur-xl border border-slate-700/75 rounded-xl px-3.5 py-2 shadow-2xl shadow-black/50 flex items-center gap-3 text-[11px]"
+      class="absolute top-3 left-1/2 -translate-x-1/2 z-10 max-w-[96%] bg-slate-950/82 backdrop-blur-xl border border-slate-700/75 rounded-xl px-3.5 py-2 shadow-2xl shadow-black/50 flex items-center gap-2.5 text-[11px]"
     >
+      <!-- SA Iteration Badge when viewing ep-annealing -->
+      <span
+        v-if="saIterationBadge"
+        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold bg-violet-500/20 text-violet-200 border border-violet-400/50 whitespace-nowrap"
+      >
+        <Sparkles class="w-3 h-3 text-violet-300" />
+        {{ saIterationBadge }}
+      </span>
+
       <div class="flex items-baseline gap-1.5 whitespace-nowrap">
         <span class="text-slate-400">装车率</span>
         <span class="font-mono font-bold text-slate-100">
@@ -175,6 +215,7 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
           {{ store.liveKpis.volumeUtilPct.toFixed(1) }}%
         </span>
         <span
+          v-if="!saIterationBadge"
           :class="[
             'font-mono text-[10px] px-1.5 py-0.5 rounded border',
             store.comparisonDelta.volumeUtilDiffPct >= 0
@@ -220,6 +261,45 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
             ]"
           />
           {{ store.liveCoG.isBalanced ? '安全合规' : '偏载告警' }}
+        </span>
+      </div>
+    </div>
+
+    <!-- NON-BLOCKING FLOATING ANNEALING PROGRESS BAR -->
+    <div
+      v-if="store.isAnnealing && store.annealingProgress"
+      class="absolute top-14 left-1/2 -translate-x-1/2 z-20 w-[min(92%,470px)] bg-slate-950/92 backdrop-blur-xl border border-violet-500/50 rounded-xl px-3.5 py-2.5 shadow-2xl space-y-1.5 text-xs"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-violet-200 font-semibold">
+          <Loader2 class="w-3.5 h-3.5 animate-spin text-violet-400" />
+          <span>Web Worker 极点模拟退火寻优中...</span>
+        </div>
+        <button
+          type="button"
+          @click="store.cancelAnnealing()"
+          class="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-200 border border-slate-700 hover:border-rose-500/40 cursor-pointer"
+        >
+          <X class="w-3 h-3" />
+          <span>取消</span>
+        </button>
+      </div>
+
+      <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+        <div
+          class="h-full bg-gradient-to-r from-violet-500 via-cyan-400 to-emerald-400 transition-all duration-150"
+          :style="{ width: `${annealingProgressPct}%` }"
+        />
+      </div>
+
+      <div class="flex items-center justify-between font-mono text-[10px] text-slate-400">
+        <span>
+          第 <strong class="text-violet-300">{{ store.annealingProgress.iterations }}</strong> 轮 ·
+          {{ store.annealingProgress.elapsedMs }}ms / {{ store.annealingProgress.budgetMs }}ms
+        </span>
+        <span class="text-emerald-300">
+          当前最优 {{ store.annealingProgress.bestLoadedItems }}/{{ store.annealingProgress.totalItems }}件 ·
+          {{ (store.annealingProgress.bestVolumeUtilization * 100).toFixed(1) }}%
         </span>
       </div>
     </div>
@@ -298,7 +378,6 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
     <div
       class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(95%,740px)] bg-slate-950/88 backdrop-blur-xl border border-slate-700/80 rounded-xl px-3.5 py-2.5 shadow-2xl shadow-black/60 space-y-2"
     >
-      <!-- Row 1: Current Step Telemetry + 4 Camera Presets + CoG & X-Ray Toggles -->
       <div class="flex items-center justify-between gap-2 text-[11px]">
         <div class="flex items-center gap-1.5 flex-1 min-w-0 overflow-hidden">
           <span
@@ -325,7 +404,6 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
         </div>
 
         <div class="flex items-center gap-1.5 shrink-0">
-          <!-- 4 Quick Engineering Views -->
           <div
             class="flex items-center gap-0.5 bg-slate-900 border border-slate-800 rounded-md p-0.5"
           >
@@ -340,7 +418,6 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
             </button>
           </div>
 
-          <!-- CoG & X-Ray Toggles -->
           <div
             class="flex items-center gap-0.5 bg-slate-900 border border-slate-800 rounded-md p-0.5"
           >
@@ -376,7 +453,6 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
         </div>
       </div>
 
-      <!-- Row 2: Transport Buttons + Scrubber + 1x/2x/4x Speed + Counter -->
       <div class="flex items-center gap-2">
         <div class="flex items-center gap-0.5 shrink-0">
           <button
@@ -437,7 +513,6 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
           class="flex-1 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
         />
 
-        <!-- 1x / 2x / 4x Speed Selector -->
         <div
           class="flex items-center bg-slate-900 border border-slate-800 rounded p-0.5 shrink-0"
         >

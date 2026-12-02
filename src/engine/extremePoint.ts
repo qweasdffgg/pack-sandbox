@@ -22,7 +22,7 @@ import {
 } from './geometry'
 import type { CandidatePoint } from './geometry'
 
-interface ExtremePoint {
+export interface ExtremePoint {
   x: number
   y: number
   z: number
@@ -30,6 +30,16 @@ interface ExtremePoint {
   rsX: number
   rsY: number
   rsZ: number
+}
+
+export type SortStrategy = 'volume-desc' | 'base-area-desc' | 'weight-desc'
+
+export interface ExtremePointDecodeResult {
+  placements: Placement[]
+  failed: ExpandedCargoItem[]
+  tracker: ReturnType<typeof createDirectLoadTracker>
+  extremePoints: ExtremePoint[]
+  currentWeightDeciKg: number
 }
 
 function computeResidualSpace(
@@ -78,7 +88,6 @@ function generateCrainicExtremePoints(
   const y1 = box.y + box.dy
   const z1 = box.z + box.dz
 
-  // Direct corners
   if (x1 < container.lengthMm) {
     pts.push({ x: x1, y: box.y, z: box.z })
     if (box.z > 0) pts.push({ x: x1, y: box.y, z: 0 })
@@ -91,7 +100,6 @@ function generateCrainicExtremePoints(
     pts.push({ x: box.x, y: box.y, z: z1 })
   }
 
-  // Crainic 6 projections along -X, -Y, -Z onto existing boxes & walls
   let p1MaxY = 0
   let p1MaxZ = 0
   let p2MaxX = 0
@@ -107,7 +115,6 @@ function generateCrainicExtremePoints(
     const by1 = b.y + b.dy
     const bz1 = b.z + b.dz
 
-    // Corner 1: (x1, box.y, box.z) projected along -Y and -Z
     if (x1 >= b.x && x1 < bx1) {
       if (box.z >= b.z && box.z < bz1 && by1 <= box.y && by1 > p1MaxY) {
         p1MaxY = by1
@@ -117,7 +124,6 @@ function generateCrainicExtremePoints(
       }
     }
 
-    // Corner 2: (box.x, y1, box.z) projected along -X and -Z
     if (y1 >= b.y && y1 < by1) {
       if (box.z >= b.z && box.z < bz1 && bx1 <= box.x && bx1 > p2MaxX) {
         p2MaxX = bx1
@@ -127,7 +133,6 @@ function generateCrainicExtremePoints(
       }
     }
 
-    // Corner 3: (box.x, box.y, z1) projected along -X and -Y
     if (z1 >= b.z && z1 < bz1) {
       if (box.y >= b.y && box.y < by1 && bx1 <= box.x && bx1 > p3MaxX) {
         p3MaxX = bx1
@@ -205,15 +210,12 @@ function mergeAndPruneExtremePoints(
   return next
 }
 
-type SortStrategy = 'volume-desc' | 'base-area-desc' | 'weight-desc'
-
-function orderItemsDeterministically(
+export function orderItemsDeterministically(
   items: ExpandedCargoItem[],
   strategy: SortStrategy,
   constraints: PackingConstraints
 ): ExpandedCargoItem[] {
   return [...items].sort((a, b) => {
-    // Non-fragile items always pack before fragile items so sturdy bases form first
     if (constraints.enforceFragility && a.fragile !== b.fragile) {
       return a.fragile ? 1 : -1
     }
@@ -232,7 +234,6 @@ function orderItemsDeterministically(
       }
       if (b.heightMm !== a.heightMm) return b.heightMm - a.heightMm
     } else {
-      // weight-desc: heavy + high top-load bearing items form the stable low-CoG foundation
       const wa = a.weightDeciKg * 2 + a.maxTopLoadDeciKg
       const wb = b.weightDeciKg * 2 + b.maxTopLoadDeciKg
       if (wb !== wa) return wb - wa
@@ -245,17 +246,16 @@ function orderItemsDeterministically(
   })
 }
 
-function runSingleExtremePointPass(
+/**
+ * Deterministic Extreme Point decoder reused directly by both `solveExtremePoint`
+ * and `solveEpAnnealing` (metaHeuristic.ts) — 100% shares all 6 integer-mm physics checks.
+ */
+export function decodeExtremePointOrder(
   ordered: ExpandedCargoItem[],
   container: ContainerSpec,
-  constraints: PackingConstraints
-): {
-  placements: Placement[]
-  failed: ExpandedCargoItem[]
-  tracker: ReturnType<typeof createDirectLoadTracker>
-  extremePoints: ExtremePoint[]
-  currentWeightDeciKg: number
-} {
+  constraints: PackingConstraints,
+  orientationPreference?: Map<string, number>
+): ExtremePointDecodeResult {
   let minDimMm = Infinity
   for (const it of ordered) {
     minDimMm = Math.min(minDimMm, it.lengthMm, it.widthMm, it.heightMm)
@@ -297,6 +297,8 @@ function runSingleExtremePointPass(
     }
 
     const orients = getLegalOrientations(item, constraints)
+    const prefOrient = orientationPreference?.get(item.itemId)
+
     let best: {
       x: number
       y: number
@@ -317,7 +319,6 @@ function runSingleExtremePointPass(
 
         const directFitsRS =
           o.dx <= ep.rsX && o.dy <= ep.rsY && o.dz <= ep.rsZ
-        // Right-wall symmetric mirror anchor when ep.z === 0 to keep lateral CoG centered!
         const mirrorZ = container.widthMm - o.dz
         const tryMirror =
           ep.z === 0 &&
@@ -353,11 +354,6 @@ function runSingleExtremePointPass(
             continue
           }
 
-          // Composite score (smaller is better):
-          // 1. x (deep-first reachability from bulkhead x=0 toward rear door x=L)
-          // 2. y (low center of gravity, especially heavy cargo)
-          // 3. contact compactness with container walls & neighboring boxes
-          // 4. incremental global CoG balance contribution
           const normX = cx / container.lengthMm
           const normY = cy / container.heightMm
           const contact = computeContactRatio(
@@ -385,11 +381,17 @@ function runSingleExtremePointPass(
           const offsetX = Math.abs(nextCogX - halfL) / Math.max(1, halfL)
           const heightFactor = nextCogY / Math.max(1, container.heightMm)
 
-          // Penalize exceeding safe lateral Z or longitudinal X zones
           const zExcess = Math.max(0, offsetZ - constraints.cogSafeZRatio)
           const xExcess = Math.max(0, offsetX - constraints.cogSafeXRatio)
           const heavyLowPenalty =
             item.category === 'heavy' ? normY * 0.65 : normY * 0.15
+
+          // Mild preference bonus when orientation matches SA orientation gene
+          const orientBias =
+            prefOrient !== undefined &&
+            oi === prefOrient % orients.length
+              ? -0.28
+              : 0
 
           const score =
             normX * 1.38 +
@@ -401,7 +403,8 @@ function runSingleExtremePointPass(
             offsetX * 0.35 +
             xExcess * 1.4 +
             heightFactor * 0.35 +
-            heavyLowPenalty
+            heavyLowPenalty +
+            orientBias
 
           if (
             !best ||
@@ -475,22 +478,18 @@ function runSingleExtremePointPass(
 }
 
 /**
- * Extreme Point 3D Bin Packing Solver (`extreme-point`, Section 3.2).
- * Runs 3 deterministic sorting strategies (Volume desc, Base Area desc, Weight-first desc)
- * and strictly selects the winner by:
- *   1) loadedItems descending
- *   2) volumeUtilization descending
- *   3) CoG deviation (offsetXRatio + offsetZRatio) ascending
+ * Returns the winning deterministic 3-order EP pass + ordering (used to warm-start SA!).
  */
-export function solveExtremePoint(
-  skus: CargoSku[],
+export function findBestDeterministicExtremePoint(
+  expanded: ExpandedCargoItem[],
   container: ContainerSpec,
   constraints: PackingConstraints
-): PackingResult {
-  const t0 = performance.now()
-  const expanded = expandCargoSkus(skus)
+): {
+  ordered: ExpandedCargoItem[]
+  pass: ExtremePointDecodeResult
+  metrics: ReturnType<typeof buildPackingMetrics>
+} {
   const totalItems = expanded.length
-
   const strategies: SortStrategy[] = [
     'volume-desc',
     'base-area-desc',
@@ -498,13 +497,14 @@ export function solveExtremePoint(
   ]
 
   let bestRun: {
-    pass: ReturnType<typeof runSingleExtremePointPass>
+    ordered: ExpandedCargoItem[]
+    pass: ExtremePointDecodeResult
     metrics: ReturnType<typeof buildPackingMetrics>
   } | null = null
 
   for (const strategy of strategies) {
     const ordered = orderItemsDeterministically(expanded, strategy, constraints)
-    const pass = runSingleExtremePointPass(ordered, container, constraints)
+    const pass = decodeExtremePointOrder(ordered, container, constraints)
     const metrics = buildPackingMetrics(
       totalItems,
       pass.placements,
@@ -514,7 +514,7 @@ export function solveExtremePoint(
     )
 
     if (!bestRun) {
-      bestRun = { pass, metrics }
+      bestRun = { ordered, pass, metrics }
       continue
     }
 
@@ -530,11 +530,31 @@ export function solveExtremePoint(
         cur.cog.offsetXRatio + cur.cog.offsetZRatio - 1e-6
 
     if (betterCount || sameCountBetterVol || sameVolBetterCog) {
-      bestRun = { pass, metrics }
+      bestRun = { ordered, pass, metrics }
     }
   }
 
-  const chosen = bestRun!
+  return bestRun!
+}
+
+/**
+ * Extreme Point 3D Bin Packing Solver (`extreme-point`, SPEC Section 3.2).
+ */
+export function solveExtremePoint(
+  skus: CargoSku[],
+  container: ContainerSpec,
+  constraints: PackingConstraints
+): PackingResult {
+  const t0 = performance.now()
+  const expanded = expandCargoSkus(skus)
+  const totalItems = expanded.length
+
+  const chosen = findBestDeterministicExtremePoint(
+    expanded,
+    container,
+    constraints
+  )
+
   const unplaced = chosen.pass.failed.map((item) =>
     diagnoseUnplacedItem(
       item,

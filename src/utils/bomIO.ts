@@ -112,11 +112,11 @@ export function buildBomCsv(result: PackingResult): string {
   lines.push(
     csvRow([
       '求解算法',
-      result.algorithm === 'extreme-point'
-        ? '极点法 (extreme-point)'
-        : result.algorithm === 'layer-baseline'
-          ? '层砌基线 (layer-baseline)'
-          : result.algorithm,
+      result.algorithm === 'ep-annealing'
+        ? '退火寻优 (ep-annealing)'
+        : result.algorithm === 'extreme-point'
+          ? '极点法 (extreme-point)'
+          : '层砌基线 (layer-baseline)',
     ])
   )
   lines.push(
@@ -483,7 +483,8 @@ export function parseAndValidateImportJson(rawText: string): ImportValidationRes
   let activeAlgorithm: SolverAlgoKey | undefined
   if (
     parsed.activeAlgorithm === 'extreme-point' ||
-    parsed.activeAlgorithm === 'layer-baseline'
+    parsed.activeAlgorithm === 'layer-baseline' ||
+    parsed.activeAlgorithm === 'ep-annealing'
   ) {
     activeAlgorithm = parsed.activeAlgorithm
   }

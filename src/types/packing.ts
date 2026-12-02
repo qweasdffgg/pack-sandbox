@@ -117,7 +117,26 @@ export interface PackingMetrics {
 export type AlgorithmType =
   | 'layer-baseline'
   | 'extreme-point'
-  | 'ortools-remote'
+  | 'ep-annealing'
+
+export interface SearchMeta {
+  iterations: number
+  improvedCount: number
+  seed: number
+  budgetMs: number
+}
+
+export interface AnnealingProgress {
+  requestId: number
+  iterations: number
+  elapsedMs: number
+  budgetMs: number
+  bestLoadedItems: number
+  totalItems: number
+  bestLoadRate: number
+  bestVolumeUtilization: number
+  improvedCount: number
+}
 
 export interface PackingResult {
   algorithm: AlgorithmType
@@ -125,6 +144,7 @@ export interface PackingResult {
   placements: Placement[]
   unplaced: UnplacedItem[]
   metrics: PackingMetrics
+  searchMeta?: SearchMeta
 }
 
 export type ViewMode = 'xray' | 'solid' | 'wireframe'

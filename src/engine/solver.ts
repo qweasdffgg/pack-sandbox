@@ -7,6 +7,8 @@ import type {
 } from '../types/packing'
 import { solveExtremePoint } from './extremePoint'
 import { solveLayerBaseline } from './layerBaseline'
+import { solveEpAnnealing } from './metaHeuristic'
+import type { AnnealingOptions } from './metaHeuristic'
 
 export interface DualPackingComparison {
   extremePoint: PackingResult
@@ -14,13 +16,17 @@ export interface DualPackingComparison {
 }
 
 export function solvePacking(
-  algorithm: Exclude<AlgorithmType, 'ortools-remote'>,
+  algorithm: AlgorithmType,
   skus: CargoSku[],
   container: ContainerSpec,
-  constraints: PackingConstraints
+  constraints: PackingConstraints,
+  annealingOptions?: AnnealingOptions
 ): PackingResult {
   if (algorithm === 'layer-baseline') {
     return solveLayerBaseline(skus, container, constraints)
+  }
+  if (algorithm === 'ep-annealing') {
+    return solveEpAnnealing(skus, container, constraints, annealingOptions)
   }
   return solveExtremePoint(skus, container, constraints)
 }

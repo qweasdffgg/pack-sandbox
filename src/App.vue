@@ -13,6 +13,7 @@ import LeftControlPanel from './components/LeftControlPanel.vue'
 import Viewport3D from './components/Viewport3D.vue'
 import RightAnalysisPanel from './components/RightAnalysisPanel.vue'
 import SkuEditorModal from './components/SkuEditorModal.vue'
+import AlgorithmModal from './components/AlgorithmModal.vue'
 
 const store = usePackingStore()
 
@@ -33,7 +34,7 @@ function handleKeyDown(e: KeyboardEvent) {
 
   const tag = (e.target as HTMLElement | null)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-  if (store.isSkuModalOpen) return
+  if (store.isSkuModalOpen || store.isAlgoModalOpen) return
 
   if (e.code === 'Space') {
     e.preventDefault()
@@ -122,7 +123,8 @@ onBeforeUnmount(() => {
       <RightAnalysisPanel v-show="!store.rightCollapsed" />
     </div>
 
-    <!-- SKU Add / Edit Modal -->
+    <!-- Modals -->
     <SkuEditorModal />
+    <AlgorithmModal />
   </div>
 </template>

@@ -1,6 +1,8 @@
 import { computed, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import type {
+  AlgorithmType,
+  AnnealingProgress,
   CargoSku,
   CoGReport,
   ContainerSpec,
@@ -16,12 +18,13 @@ import {
 } from '../presets/scenarios'
 import { computeCoGReport } from '../engine/geometry'
 import { solveDualComparison } from '../engine/solver'
+import { solveEpAnnealing } from '../engine/metaHeuristic'
 import type {
   PackingWorkerRequest,
   PackingWorkerResponse,
 } from '../engine/packing.worker'
 
-export type SolverAlgoKey = 'extreme-point' | 'layer-baseline'
+export type SolverAlgoKey = AlgorithmType
 export type PlaybackSpeed = 1 | 2 | 4
 export type ToastType = 'success' | 'error' | 'info'
 
@@ -50,10 +53,10 @@ export const usePackingStore = defineStore('packing', () => {
     ...(defaultPreset.constraints ?? {}),
   })
 
-  // Active viewed algorithm
+  // Active viewed algorithm (3 tiers)
   const activeAlgorithm = ref<SolverAlgoKey>('extreme-point')
 
-  // Instant first-frame baseline solution (zero empty flash on initial paint)
+  // Instant first-frame baseline solutions (zero empty flash)
   const initialDual = solveDualComparison(
     skus.value,
     container.value,
@@ -63,7 +66,12 @@ export const usePackingStore = defineStore('packing', () => {
   const layerBaselineResult = shallowRef<PackingResult>(
     initialDual.layerBaseline
   )
+  const annealingResult = shallowRef<PackingResult | null>(null)
+  const annealingStale = ref<boolean>(false)
+
   const isSolving = ref<boolean>(false)
+  const isAnnealing = ref<boolean>(false)
+  const annealingProgress = ref<AnnealingProgress | null>(null)
   const solveVersion = ref<number>(1)
 
   // Step-by-step playback state
@@ -80,9 +88,10 @@ export const usePackingStore = defineStore('packing', () => {
   const selectedItemId = ref<string | null>(null)
   const highlightedSkuId = ref<string | null>(null)
 
-  // SKU Editor Modal state
+  // Modals state
   const isSkuModalOpen = ref<boolean>(false)
   const editingSkuId = ref<string | null>(null)
+  const isAlgoModalOpen = ref<boolean>(false)
 
   // Collapsible sidebars
   const leftCollapsed = ref<boolean>(false)
@@ -92,12 +101,18 @@ export const usePackingStore = defineStore('packing', () => {
   const toast = ref<ToastMessage | null>(null)
   let toastTimer: number | null = null
 
-  // Dedicated non-reactive Web Worker instance + monotonic requestId guard
+  // Non-reactive Worker, requestId guards & on-demand PNG capture callback
   let worker: Worker | null = null
-  let latestRequestId = 0
+  let latestCompareRequestId = 0
+  let latestAnnealingRequestId = 0
   let playbackTimer: number | null = null
+  let screenshotCaptureFn: (() => string | null) | null = null
 
-  function showToast(text: string, type: ToastType = 'info', durationMs = 3200): void {
+  function showToast(
+    text: string,
+    type: ToastType = 'info',
+    durationMs = 3200
+  ): void {
     toast.value = { type, text }
     if (toastTimer !== null) window.clearTimeout(toastTimer)
     toastTimer = window.setTimeout(() => {
@@ -122,8 +137,49 @@ export const usePackingStore = defineStore('packing', () => {
       )
       worker.onmessage = (event: MessageEvent<PackingWorkerResponse>) => {
         const res = event.data
-        if (res.requestId < latestRequestId) return
 
+        if (res.mode === 'annealing') {
+          if (res.requestId !== latestAnnealingRequestId) return
+
+          if (res.type === 'progress' && res.progress) {
+            annealingProgress.value = res.progress
+            return
+          }
+          if (res.type === 'aborted') {
+            isAnnealing.value = false
+            annealingProgress.value = null
+            return
+          }
+
+          isAnnealing.value = false
+          annealingProgress.value = null
+          if (res.error || !res.annealingResult) {
+            showToast(`退火寻优失败：${res.error ?? '未知错误'}`, 'error')
+            return
+          }
+
+          annealingResult.value = res.annealingResult
+          annealingStale.value = false
+          activeAlgorithm.value = 'ep-annealing'
+          solveVersion.value += 1
+          stopPlayback()
+          currentStep.value = res.annealingResult.placements.length
+          selectedItemId.value = null
+          hoveredItemId.value = null
+          highlightedSkuId.value = null
+
+          const m = res.annealingResult.metrics
+          const iters = res.annealingResult.searchMeta?.iterations ?? 0
+          showToast(
+            `退火寻优完成（${iters} 轮 · ${Math.round(m.computeTimeMs)}ms）：装入 ${m.loadedItems}/${m.totalItems} 件 · 空间 ${(m.volumeUtilization * 100).toFixed(1)}%`,
+            'success',
+            3600
+          )
+          return
+        }
+
+        // Fast dual EP + Layer response
+        if (res.requestId < latestCompareRequestId) return
         isSolving.value = false
         if (res.error || !res.compareResult) return
 
@@ -139,23 +195,37 @@ export const usePackingStore = defineStore('packing', () => {
       }
       worker.onerror = () => {
         isSolving.value = false
+        isAnnealing.value = false
+        annealingProgress.value = null
       }
     }
     return worker
   }
 
-  // Computed active / comparison results
-  const currentResult = computed<PackingResult>(() =>
-    activeAlgorithm.value === 'extreme-point'
-      ? extremePointResult.value
-      : layerBaselineResult.value
+  // Fresh non-stale annealing result (used by ECharts & 3-algorithm comparisons)
+  const validAnnealingResult = computed<PackingResult | null>(() =>
+    annealingResult.value && !annealingStale.value ? annealingResult.value : null
   )
 
-  const otherResult = computed<PackingResult>(() =>
-    activeAlgorithm.value === 'extreme-point'
-      ? layerBaselineResult.value
-      : extremePointResult.value
-  )
+  const currentResult = computed<PackingResult>(() => {
+    if (activeAlgorithm.value === 'ep-annealing' && annealingResult.value) {
+      return annealingResult.value
+    }
+    if (activeAlgorithm.value === 'layer-baseline') {
+      return layerBaselineResult.value
+    }
+    return extremePointResult.value
+  })
+
+  const otherResult = computed<PackingResult>(() => {
+    if (activeAlgorithm.value === 'ep-annealing') {
+      return extremePointResult.value
+    }
+    if (activeAlgorithm.value === 'extreme-point') {
+      return layerBaselineResult.value
+    }
+    return extremePointResult.value
+  })
 
   const maxSteps = computed<number>(() => currentResult.value.placements.length)
 
@@ -227,7 +297,12 @@ export const usePackingStore = defineStore('packing', () => {
     const cur = currentResult.value.metrics
     const oth = otherResult.value.metrics
     return {
-      otherLabel: activeAlgorithm.value === 'extreme-point' ? '层砌' : '极点',
+      otherLabel:
+        activeAlgorithm.value === 'ep-annealing'
+          ? '极点'
+          : activeAlgorithm.value === 'extreme-point'
+            ? '层砌'
+            : '极点',
       loadRateDiffPct:
         Math.round((cur.loadRate - oth.loadRate) * 1000) / 10,
       volumeUtilDiffPct:
@@ -236,9 +311,26 @@ export const usePackingStore = defineStore('packing', () => {
     }
   })
 
-  // Worker solve dispatch with monotonic requestId protection
-  function solveBothInWorker(): void {
-    const requestId = ++latestRequestId
+  /** Marks cached annealing result stale and cancels any active SA search when inputs mutate */
+  function invalidateAnnealingCache(): void {
+    if (isAnnealing.value) {
+      cancelAnnealing(true)
+    }
+    if (annealingResult.value) {
+      annealingStale.value = true
+    }
+    if (activeAlgorithm.value === 'ep-annealing') {
+      activeAlgorithm.value = 'extreme-point'
+    }
+  }
+
+  // Fast dual EP + Layer Worker solve
+  function solveBothInWorker(preserveAnnealing = false): void {
+    if (!preserveAnnealing) {
+      invalidateAnnealingCache()
+    }
+
+    const requestId = ++latestCompareRequestId
     isSolving.value = true
 
     const plainSkus: CargoSku[] = skus.value.map((s) => ({ ...s }))
@@ -252,7 +344,7 @@ export const usePackingStore = defineStore('packing', () => {
         plainContainer,
         plainConstraints
       )
-      if (requestId === latestRequestId) {
+      if (requestId === latestCompareRequestId) {
         extremePointResult.value = dual.extremePoint
         layerBaselineResult.value = dual.layerBaseline
         solveVersion.value += 1
@@ -271,6 +363,98 @@ export const usePackingStore = defineStore('packing', () => {
       constraints: plainConstraints,
     }
     w.postMessage(req)
+  }
+
+  // 3rd-tier Asynchronous Simulated Annealing in Web Worker (default budget 1500ms)
+  function startAnnealing(budgetMs = 1500, maxIterations = 280): void {
+    if (isAnnealing.value) {
+      cancelAnnealing(true)
+    }
+
+    const requestId = ++latestAnnealingRequestId
+    isAnnealing.value = true
+    annealingProgress.value = {
+      requestId,
+      iterations: 0,
+      elapsedMs: 0,
+      budgetMs,
+      bestLoadedItems: extremePointResult.value.metrics.loadedItems,
+      totalItems: extremePointResult.value.metrics.totalItems,
+      bestLoadRate: extremePointResult.value.metrics.loadRate,
+      bestVolumeUtilization: extremePointResult.value.metrics.volumeUtilization,
+      improvedCount: 0,
+    }
+
+    const plainSkus: CargoSku[] = skus.value.map((s) => ({ ...s }))
+    const plainContainer: ContainerSpec = { ...container.value }
+    const plainConstraints: PackingConstraints = { ...constraints.value }
+
+    const w = ensureWorker()
+    if (!w) {
+      const sa = solveEpAnnealing(plainSkus, plainContainer, plainConstraints, {
+        seed: seed.value,
+        budgetMs,
+        maxIterations,
+      })
+      annealingResult.value = sa
+      annealingStale.value = false
+      isAnnealing.value = false
+      annealingProgress.value = null
+      activeAlgorithm.value = 'ep-annealing'
+      solveVersion.value += 1
+      currentStep.value = sa.placements.length
+      return
+    }
+
+    const req: PackingWorkerRequest = {
+      requestId,
+      mode: 'annealing',
+      skus: plainSkus,
+      container: plainContainer,
+      constraints: plainConstraints,
+      seed: seed.value,
+      budgetMs,
+      maxIterations,
+    }
+    w.postMessage(req)
+  }
+
+  function cancelAnnealing(silent = false): void {
+    if (!isAnnealing.value) return
+    const reqId = latestAnnealingRequestId
+    latestAnnealingRequestId += 1
+    isAnnealing.value = false
+    annealingProgress.value = null
+    if (worker) {
+      const abortReq: PackingWorkerRequest = {
+        requestId: reqId,
+        mode: 'abort-annealing',
+      }
+      worker.postMessage(abortReq)
+    }
+    if (!silent) {
+      showToast('已取消退火寻优，保留当前极点法结果', 'info', 2200)
+    }
+  }
+
+  // On-demand High-Res PNG Snapshot registration & trigger (zero preserveDrawingBuffer overhead!)
+  function registerScreenshotCapture(fn: (() => string | null) | null): void {
+    screenshotCaptureFn = fn
+  }
+
+  function exportSnapshotPng(): void {
+    const dataUrl = screenshotCaptureFn?.()
+    if (!dataUrl) {
+      showToast('3D 视口尚未就绪，暂无法导出截图', 'error', 2400)
+      return
+    }
+    const a = document.createElement('a')
+    a.href = dataUrl
+    a.download = 'pack-sandbox-snapshot.png'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    showToast('已导出高清 3D 截图：pack-sandbox-snapshot.png', 'success', 2400)
   }
 
   // Playback loop helpers
@@ -357,6 +541,10 @@ export const usePackingStore = defineStore('packing', () => {
   }
 
   function clearSelectionsOrModal(): void {
+    if (isAlgoModalOpen.value) {
+      isAlgoModalOpen.value = false
+      return
+    }
     if (isSkuModalOpen.value) {
       closeSkuModal()
       return
@@ -403,7 +591,11 @@ export const usePackingStore = defineStore('packing', () => {
       showToast(`已更新 SKU「${normalized.name}」并触发重算`, 'success', 2200)
     } else {
       skus.value = [...skus.value, normalized]
-      showToast(`已新增 SKU「${normalized.name}」×${normalized.quantity}`, 'success', 2200)
+      showToast(
+        `已新增 SKU「${normalized.name}」×${normalized.quantity}`,
+        'success',
+        2200
+      )
     }
 
     closeSkuModal()
@@ -459,10 +651,29 @@ export const usePackingStore = defineStore('packing', () => {
     }
     highlightedSkuId.value = null
     selectedItemId.value = null
+    annealingResult.value = null
+    annealingStale.value = false
+    if (activeAlgorithm.value === 'ep-annealing') {
+      activeAlgorithm.value = 'extreme-point'
+    }
     solveBothInWorker()
   }
 
   function setAlgorithm(alg: SolverAlgoKey): void {
+    if (alg === 'ep-annealing') {
+      if (annealingResult.value && !annealingStale.value) {
+        activeAlgorithm.value = 'ep-annealing'
+        stopPlayback()
+        currentStep.value = annealingResult.value.placements.length
+        selectedItemId.value = null
+        hoveredItemId.value = null
+        highlightedSkuId.value = null
+      } else {
+        startAnnealing()
+      }
+      return
+    }
+
     if (activeAlgorithm.value === alg) return
     activeAlgorithm.value = alg
     stopPlayback()
@@ -523,12 +734,19 @@ export const usePackingStore = defineStore('packing', () => {
     if (data.constraints) {
       constraints.value = { ...constraints.value, ...data.constraints }
     }
-    if (data.activeAlgorithm) {
-      activeAlgorithm.value = data.activeAlgorithm
-    }
     skus.value = data.skus.map((s) => ({ ...s }))
     highlightedSkuId.value = null
     selectedItemId.value = null
+    annealingResult.value = null
+    annealingStale.value = false
+    if (
+      data.activeAlgorithm === 'extreme-point' ||
+      data.activeAlgorithm === 'layer-baseline'
+    ) {
+      activeAlgorithm.value = data.activeAlgorithm
+    } else {
+      activeAlgorithm.value = 'extreme-point'
+    }
     solveBothInWorker()
     const totalCount = data.skus.reduce((s, k) => s + k.quantity, 0)
     showToast(
@@ -556,7 +774,11 @@ export const usePackingStore = defineStore('packing', () => {
     activeAlgorithm,
     extremePointResult,
     layerBaselineResult,
+    annealingResult,
+    annealingStale,
     isSolving,
+    isAnnealing,
+    annealingProgress,
     solveVersion,
     currentStep,
     isPlaying,
@@ -568,10 +790,12 @@ export const usePackingStore = defineStore('packing', () => {
     highlightedSkuId,
     isSkuModalOpen,
     editingSkuId,
+    isAlgoModalOpen,
     leftCollapsed,
     rightCollapsed,
     toast,
     // Getters
+    validAnnealingResult,
     currentResult,
     otherResult,
     maxSteps,
@@ -585,6 +809,10 @@ export const usePackingStore = defineStore('packing', () => {
     showToast,
     clearToast,
     solveBothInWorker,
+    startAnnealing,
+    cancelAnnealing,
+    registerScreenshotCapture,
+    exportSnapshotPng,
     selectPreset,
     setAlgorithm,
     updateConstraints,

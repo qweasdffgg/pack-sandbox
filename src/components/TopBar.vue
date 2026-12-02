@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import {
+  BookOpen,
   Box,
+  Camera,
   ChevronDown,
   Download,
   ExternalLink,
   FileJson,
   FileSpreadsheet,
+  Loader2,
   RefreshCw,
+  Sparkles,
   Upload,
 } from 'lucide-vue-next'
 import { PRESET_SCENARIOS } from '../presets/scenarios'
@@ -26,7 +30,7 @@ const isExportOpen = ref(false)
 const PRESET_SHORT_LABELS: Record<string, string> = {
   'preset-20gp': '20GP 海运',
   'preset-42m-city': '4.2m 城配',
-  'preset-ecommerce-stress': '电商 68件压测',
+  'preset-ecommerce-stress': '电商 68件',
 }
 
 function triggerImportClick() {
@@ -36,7 +40,7 @@ function triggerImportClick() {
 async function handleFileSelected(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
-  input.value = '' // Reset so re-importing the same filename triggers change
+  input.value = ''
   if (!file) return
 
   try {
@@ -101,10 +105,10 @@ onBeforeUnmount(() => {
     class="h-12 shrink-0 bg-[#0b101b] border-b border-slate-800/90 px-3 flex items-center justify-between gap-2 select-none z-30"
   >
     <!-- Left: Brand + Dual-Suite Navigation Capsule -->
-    <div class="flex items-center gap-2.5 min-w-0 shrink-0">
+    <div class="flex items-center gap-2 min-w-0 shrink-0">
       <div class="flex items-center gap-2 shrink-0">
         <div
-          class="w-7 h-7 rounded-md bg-gradient-to-br from-cyan-500/25 via-sky-500/15 to-emerald-500/20 border border-cyan-400/40 flex items-center justify-center"
+          class="w-7 h-7 rounded-md bg-gradient-to-br from-cyan-500/25 via-sky-500/15 to-violet-500/25 border border-cyan-400/40 flex items-center justify-center"
         >
           <Box class="w-4 h-4 text-cyan-300" />
         </div>
@@ -115,10 +119,10 @@ onBeforeUnmount(() => {
 
       <nav
         aria-label="智途双件套模块切换"
-        class="flex items-center bg-[#070b13] border border-slate-800 rounded-full p-0.5 shrink-0"
+        class="hidden min-[1320px]:flex items-center bg-[#070b13] border border-slate-800 rounded-full p-0.5 shrink-0"
       >
         <span
-          class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-500/40 whitespace-nowrap"
+          class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-500/40 whitespace-nowrap"
         >
           3D 智能装箱
         </span>
@@ -126,8 +130,8 @@ onBeforeUnmount(() => {
           href="https://vrp-sandbox.pages.dev"
           target="_blank"
           rel="noopener noreferrer"
-          title="跳转至智途 VRP 路径规划沙盘"
-          class="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium text-slate-400 hover:text-emerald-300 transition-colors whitespace-nowrap"
+          title="跳转至智途 VRP 路径规划沙盘（vrp-sandbox.pages.dev）"
+          class="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium text-slate-400 hover:text-emerald-300 transition-colors whitespace-nowrap"
         >
           <span>智途 VRP 路径规划</span>
           <ExternalLink class="w-3 h-3 opacity-80" />
@@ -135,7 +139,7 @@ onBeforeUnmount(() => {
       </nav>
     </div>
 
-    <!-- Right: 3 Quick Presets + Algo Switcher + Re-solve + Import JSON / Export BOM -->
+    <!-- Right: 3 Presets + 3-Tier Algorithm Switcher + Actions -->
     <div class="flex items-center gap-1.5 shrink-0">
       <!-- 3 Built-In Preset Quick Switcher -->
       <div
@@ -158,10 +162,22 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <!-- Algorithm Switcher -->
+      <!-- 3-Tier Algorithm Switcher: Layer Baseline / Extreme Point / SA (1.5s) -->
       <div
         class="flex items-center bg-[#070b13] border border-slate-700/80 rounded-lg p-0.5 shrink-0"
       >
+        <button
+          type="button"
+          @click="store.setAlgorithm('layer-baseline')"
+          :class="[
+            'px-2 py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap',
+            store.activeAlgorithm === 'layer-baseline'
+              ? 'bg-amber-500/20 text-amber-200 border border-amber-400/50'
+              : 'text-slate-400 hover:text-slate-200 border border-transparent',
+          ]"
+        >
+          层砌基线
+        </button>
         <button
           type="button"
           @click="store.setAlgorithm('extreme-point')"
@@ -176,34 +192,75 @@ onBeforeUnmount(() => {
         </button>
         <button
           type="button"
-          @click="store.setAlgorithm('layer-baseline')"
+          @click="store.setAlgorithm('ep-annealing')"
+          :title="
+            store.annealingStale
+              ? '当前货单/约束已变更，点击重新运行 1.5s 退火寻优'
+              : '在 Web Worker 中运行 1.5s 极点模拟退火元启发式寻优'
+          "
           :class="[
-            'px-2 py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap',
-            store.activeAlgorithm === 'layer-baseline'
-              ? 'bg-amber-500/20 text-amber-200 border border-amber-400/50'
-              : 'text-slate-400 hover:text-slate-200 border border-transparent',
+            'relative flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap',
+            store.activeAlgorithm === 'ep-annealing'
+              ? 'bg-violet-500/25 text-violet-200 border border-violet-400/60 shadow-sm'
+              : store.isAnnealing
+                ? 'bg-violet-500/15 text-violet-300 border border-violet-500/40'
+                : 'text-slate-300 hover:text-violet-200 border border-transparent',
           ]"
         >
-          层砌基线
+          <Loader2
+            v-if="store.isAnnealing"
+            class="w-3 h-3 animate-spin text-violet-300"
+          />
+          <Sparkles v-else class="w-3 h-3 text-violet-400" />
+          <span>退火寻优 (1.5s)</span>
+          <span
+            v-if="store.annealingStale && !store.isAnnealing"
+            title="旧退火结果已过期"
+            class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block"
+          />
         </button>
       </div>
 
       <!-- Re-solve -->
       <button
         type="button"
-        @click="store.solveBothInWorker()"
-        :disabled="store.isSolving"
-        title="立即触发 Web Worker 双算法重算"
-        class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-cyan-600/90 hover:bg-cyan-500 text-white border border-cyan-400/40 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+        @click="
+          store.activeAlgorithm === 'ep-annealing'
+            ? store.startAnnealing()
+            : store.solveBothInWorker()
+        "
+        :disabled="store.isSolving || store.isAnnealing"
+        title="重新求解当前算法"
+        class="p-1.5 rounded-md bg-cyan-600/90 hover:bg-cyan-500 text-white border border-cyan-400/40 transition-colors cursor-pointer disabled:opacity-50"
       >
         <RefreshCw
-          :class="['w-3.5 h-3.5', store.isSolving ? 'animate-spin' : '']"
+          :class="[
+            'w-3.5 h-3.5',
+            store.isSolving || store.isAnnealing ? 'animate-spin' : '',
+          ]"
         />
-        <span class="hidden min-[1400px]:inline">重新求解</span>
       </button>
 
-      <!-- Import JSON + Export BOM Dropdown -->
+      <!-- Utility Actions: Algo Docs + Screenshot + Import JSON + Export BOM -->
       <div class="flex items-center gap-1 border-l border-slate-800 pl-1.5">
+        <button
+          type="button"
+          @click="store.isAlgoModalOpen = true"
+          title="算法原理、6 项物理约束与快捷键说明"
+          class="p-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-cyan-300 border border-slate-700/80 transition-colors cursor-pointer"
+        >
+          <BookOpen class="w-3.5 h-3.5" />
+        </button>
+
+        <button
+          type="button"
+          @click="store.exportSnapshotPng()"
+          title="导出高清 3D 视口快照 (pack-sandbox-snapshot.png)"
+          class="p-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border border-slate-700/80 transition-colors cursor-pointer"
+        >
+          <Camera class="w-3.5 h-3.5" />
+        </button>
+
         <input
           ref="fileInputRef"
           type="file"
@@ -218,7 +275,7 @@ onBeforeUnmount(() => {
           class="flex items-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-medium bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
         >
           <Upload class="w-3.5 h-3.5 text-cyan-400" />
-          <span>导入 JSON</span>
+          <span class="hidden min-[1400px]:inline">导入 JSON</span>
         </button>
 
         <div ref="exportMenuRef" class="relative">

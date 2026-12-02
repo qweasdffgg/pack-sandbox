@@ -6,6 +6,7 @@ import {
   generateSeededSkus,
 } from '../../presets/scenarios'
 import { solveDualComparison, solvePacking } from '../solver'
+import { solveEpAnnealing } from '../metaHeuristic'
 import {
   aabbIntersects,
   evaluateBottomSupport,
@@ -108,11 +109,11 @@ function assertAllSixInvariants(
   }
 }
 
-describe('Pack Sandbox — 6 Hard Invariants (3 Presets × 2 Algorithms)', () => {
-  const algorithms = ['layer-baseline', 'extreme-point'] as const
+describe('Pack Sandbox — 6 Hard Invariants (3 Presets × 3 Algorithms)', () => {
+  const baseAlgorithms = ['layer-baseline', 'extreme-point'] as const
 
   for (const preset of PRESET_SCENARIOS) {
-    for (const alg of algorithms) {
+    for (const alg of baseAlgorithms) {
       it(`[${preset.id}] × [${alg}] passes all 6 hard physical & determinism invariants`, () => {
         const constraints: PackingConstraints = {
           ...DEFAULT_CONSTRAINTS,
@@ -127,7 +128,6 @@ describe('Pack Sandbox — 6 Hard Invariants (3 Presets × 2 Algorithms)', () =>
         )
         expect(run1.metrics.loadedItems).toBeGreaterThan(0)
 
-        // Invariants 1..5
         assertAllSixInvariants(run1, preset.skus, constraints)
 
         // Invariant 6: 100% identical JSON output across repeated runs
@@ -136,6 +136,61 @@ describe('Pack Sandbox — 6 Hard Invariants (3 Presets × 2 Algorithms)', () =>
         )
       })
     }
+
+    it(`[${preset.id}] × [ep-annealing] passes all 6 invariants, same-seed reproducibility, and never degrades vs extreme-point`, () => {
+      const constraints: PackingConstraints = {
+        ...DEFAULT_CONSTRAINTS,
+        ...(preset.constraints ?? {}),
+      }
+
+      const ep = solvePacking(
+        'extreme-point',
+        preset.skus,
+        preset.container,
+        constraints
+      )
+
+      const saOptions = {
+        seed: preset.seed,
+        budgetMs: 1500,
+        maxIterations: 75,
+      }
+      const sa1 = solveEpAnnealing(
+        preset.skus,
+        preset.container,
+        constraints,
+        saOptions
+      )
+      const sa2 = solveEpAnnealing(
+        preset.skus,
+        preset.container,
+        constraints,
+        saOptions
+      )
+
+      expect(sa1.algorithm).toBe('ep-annealing')
+      expect(sa1.searchMeta).toBeDefined()
+      expect(sa1.searchMeta!.iterations).toBeGreaterThan(0)
+      expect(sa1.placements.length + sa1.unplaced.length).toBe(
+        sa1.metrics.totalItems
+      )
+
+      // All 6 hard physical invariants
+      assertAllSixInvariants(sa1, preset.skus, constraints)
+
+      // Same-seed 100% reproducibility
+      expect(JSON.stringify(stripTiming(sa1))).toBe(
+        JSON.stringify(stripTiming(sa2))
+      )
+
+      // Strictly never worse than extreme-point on loaded items & volume utilization
+      expect(sa1.metrics.loadedItems).toBeGreaterThanOrEqual(
+        ep.metrics.loadedItems
+      )
+      expect(sa1.metrics.volumeUtilization).toBeGreaterThanOrEqual(
+        ep.metrics.volumeUtilization - 1e-6
+      )
+    })
   }
 
   it('produces 100% identical results across repeated seeded Mulberry32 runs', () => {
@@ -157,7 +212,9 @@ describe('Pack Sandbox — 6 Hard Invariants (3 Presets × 2 Algorithms)', () =>
 
   it('Extreme Point beats Layer Baseline on E-commerce Multi-SKU Stress preset within fast compute budget', () => {
     const stress = PRESET_SCENARIOS[2]
-    expect(stress.skus.reduce((sum, s) => sum + s.quantity, 0)).toBeGreaterThanOrEqual(65)
+    expect(
+      stress.skus.reduce((sum, s) => sum + s.quantity, 0)
+    ).toBeGreaterThanOrEqual(65)
 
     const { extremePoint, layerBaseline } = solveDualComparison(
       stress.skus,
@@ -165,7 +222,6 @@ describe('Pack Sandbox — 6 Hard Invariants (3 Presets × 2 Algorithms)', () =>
       DEFAULT_CONSTRAINTS
     )
 
-    // Effectiveness assertion: higher load rate OR higher volume utilization (actually both!)
     const beatsLoadOrVol =
       extremePoint.metrics.loadRate > layerBaseline.metrics.loadRate ||
       extremePoint.metrics.volumeUtilization >
@@ -175,7 +231,6 @@ describe('Pack Sandbox — 6 Hard Invariants (3 Presets × 2 Algorithms)', () =>
       layerBaseline.metrics.volumeUtilization
     )
 
-    // Performance assertion: single solve completes quickly (< 500 ms)
     expect(extremePoint.metrics.computeTimeMs).toBeLessThan(500)
     expect(layerBaseline.metrics.computeTimeMs).toBeLessThan(500)
   })

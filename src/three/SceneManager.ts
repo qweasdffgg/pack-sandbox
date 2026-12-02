@@ -243,6 +243,16 @@ export class SceneManager {
     )
   }
 
+  /**
+   * On-demand high-resolution PNG snapshot without enabling preserveDrawingBuffer.
+   * Performs a single synchronous render pass right before reading the canvas buffer.
+   */
+  public captureSnapshotPng(): string {
+    this.controls.update()
+    this.renderer.render(this.scene, this.camera)
+    return this.renderer.domElement.toDataURL('image/png')
+  }
+
   private pickItem(clientX: number, clientY: number): Placement | null {
     const rect = this.renderer.domElement.getBoundingClientRect()
     this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1

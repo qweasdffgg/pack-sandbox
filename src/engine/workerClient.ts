@@ -36,6 +36,7 @@ export class PackingWorkerClient {
       )
       this.worker.onmessage = (event: MessageEvent<PackingWorkerResponse>) => {
         const res = event.data
+        if (res.type === 'progress') return
         const entry = this.pending.get(res.requestId)
         if (!entry) return
         this.pending.delete(res.requestId)
