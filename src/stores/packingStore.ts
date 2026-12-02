@@ -27,6 +27,7 @@ import type {
 export type SolverAlgoKey = AlgorithmType
 export type PlaybackSpeed = 1 | 2 | 4
 export type ToastType = 'success' | 'error' | 'info'
+export type RightPanelTab = 'charts' | 'sequence' | 'diagnostics'
 
 export interface ToastMessage {
   type: ToastType
@@ -93,9 +94,14 @@ export const usePackingStore = defineStore('packing', () => {
   const editingSkuId = ref<string | null>(null)
   const isAlgoModalOpen = ref<boolean>(false)
 
-  // Collapsible sidebars
+  // Collapsible sidebars & active right analysis tab
   const leftCollapsed = ref<boolean>(false)
   const rightCollapsed = ref<boolean>(false)
+  const activeRightTab = ref<RightPanelTab>('charts')
+
+  // Camera preset state (for UI indicator & keyboard shortcuts)
+  const activeCameraPreset = ref<'iso' | 'top' | 'side' | 'door' | null>('iso')
+  let cameraPresetTriggerFn: ((preset: 'iso' | 'top' | 'side' | 'door') => void) | null = null
 
   // Non-blocking dark Toast state
   const toast = ref<ToastMessage | null>(null)
@@ -242,6 +248,34 @@ export const usePackingStore = defineStore('packing', () => {
   const editingSku = computed<CargoSku | null>(() => {
     if (!editingSkuId.value) return null
     return skus.value.find((s) => s.skuId === editingSkuId.value) ?? null
+  })
+
+  const selectedPlacement = computed<Placement | null>(() => {
+    if (!selectedItemId.value) return null
+    return (
+      currentResult.value.placements.find(
+        (p) => p.itemId === selectedItemId.value
+      ) ?? null
+    )
+  })
+
+  const highlightedSkuSummary = computed<{
+    skuId: string
+    name: string
+    color: string
+    placedCount: number
+  } | null>(() => {
+    if (!highlightedSkuId.value) return null
+    const sku = skus.value.find((s) => s.skuId === highlightedSkuId.value)
+    const placed = currentResult.value.placements.filter(
+      (p) => p.skuId === highlightedSkuId.value
+    )
+    return {
+      skuId: highlightedSkuId.value,
+      name: sku?.name ?? placed[0]?.name ?? highlightedSkuId.value,
+      color: sku?.color ?? placed[0]?.color ?? '#f59e0b',
+      placedCount: placed.length,
+    }
   })
 
   const liveCoG = computed<CoGReport>(() => {
@@ -511,7 +545,25 @@ export const usePackingStore = defineStore('packing', () => {
   // Selection & 3D cross-highlighting
   function selectItem(itemId: string | null): void {
     highlightedSkuId.value = null
+    if (itemId !== null && selectedItemId.value === itemId) {
+      selectedItemId.value = null
+      return
+    }
     selectedItemId.value = itemId
+  }
+
+  /**
+   * Locates a placement in 3D without rewinding playback if it is already visible
+   * (preserving full-load ghost context); advances currentStep only if the item is not yet visible.
+   */
+  function inspectPlacement(placement: Placement): void {
+    stopPlayback()
+    highlightedSkuId.value = null
+    if (placement.stepOrder > currentStep.value) {
+      currentStep.value = placement.stepOrder
+    }
+    selectedItemId.value =
+      selectedItemId.value === placement.itemId ? null : placement.itemId
   }
 
   function focusPlacement(placement: Placement): void {
@@ -521,9 +573,9 @@ export const usePackingStore = defineStore('packing', () => {
     selectedItemId.value = placement.itemId
   }
 
-  function highlightSkuIn3D(skuId: string | null): void {
+  function highlightSkuIn3D(skuId: string | null, toggle = false): void {
     selectedItemId.value = null
-    if (!skuId) {
+    if (!skuId || (toggle && highlightedSkuId.value === skuId)) {
       highlightedSkuId.value = null
       return
     }
@@ -533,11 +585,27 @@ export const usePackingStore = defineStore('packing', () => {
     const count = currentResult.value.placements.filter(
       (p) => p.skuId === skuId
     ).length
-    if (count > 0) {
-      showToast(`已在 3D 视口高亮该 SKU 的 ${count} 件已装货箱`, 'info', 2400)
-    } else {
+    if (count === 0) {
       showToast('该 SKU 当前暂无已装件（全部未装入）', 'info', 2400)
     }
+  }
+
+  function openRightTab(tab: RightPanelTab): void {
+    activeRightTab.value = tab
+    if (rightCollapsed.value) {
+      rightCollapsed.value = false
+    }
+  }
+
+  function registerCameraTrigger(
+    fn: ((preset: 'iso' | 'top' | 'side' | 'door') => void) | null
+  ): void {
+    cameraPresetTriggerFn = fn
+  }
+
+  function triggerCameraPreset(preset: 'iso' | 'top' | 'side' | 'door'): void {
+    activeCameraPreset.value = preset
+    cameraPresetTriggerFn?.(preset)
   }
 
   function clearSelectionsOrModal(): void {
@@ -793,6 +861,8 @@ export const usePackingStore = defineStore('packing', () => {
     isAlgoModalOpen,
     leftCollapsed,
     rightCollapsed,
+    activeRightTab,
+    activeCameraPreset,
     toast,
     // Getters
     validAnnealingResult,
@@ -802,6 +872,8 @@ export const usePackingStore = defineStore('packing', () => {
     visiblePlacements,
     activeStepPlacement,
     editingSku,
+    selectedPlacement,
+    highlightedSkuSummary,
     liveCoG,
     liveKpis,
     comparisonDelta,
@@ -813,6 +885,9 @@ export const usePackingStore = defineStore('packing', () => {
     cancelAnnealing,
     registerScreenshotCapture,
     exportSnapshotPng,
+    registerCameraTrigger,
+    triggerCameraPreset,
+    openRightTab,
     selectPreset,
     setAlgorithm,
     updateConstraints,
@@ -830,6 +905,7 @@ export const usePackingStore = defineStore('packing', () => {
     stopPlayback,
     setPlaybackSpeed,
     selectItem,
+    inspectPlacement,
     focusPlacement,
     highlightSkuIn3D,
     clearSelectionsOrModal,

@@ -104,36 +104,38 @@ onBeforeUnmount(() => {
   <header
     class="h-12 shrink-0 bg-[#0b101b] border-b border-slate-800/90 px-3 flex items-center justify-between gap-2 select-none z-30"
   >
-    <!-- Left: Brand + Dual-Suite Navigation Capsule -->
+    <!-- Left: Brand + Always-Visible Dual-Suite Navigation Capsule -->
     <div class="flex items-center gap-2 min-w-0 shrink-0">
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex items-center gap-1.5 shrink-0">
         <div
           class="w-7 h-7 rounded-md bg-gradient-to-br from-cyan-500/25 via-sky-500/15 to-violet-500/25 border border-cyan-400/40 flex items-center justify-center"
         >
           <Box class="w-4 h-4 text-cyan-300" />
         </div>
         <span class="text-sm font-bold tracking-tight text-slate-100 whitespace-nowrap">
-          智途 · <span class="text-cyan-400">3D 智能装箱沙盘</span>
+          智途<span class="hidden min-[1440px]:inline"> · <span class="text-cyan-400">3D 智能装箱沙盘</span></span>
         </span>
       </div>
 
       <nav
         aria-label="智途双件套模块切换"
-        class="hidden min-[1320px]:flex items-center bg-[#070b13] border border-slate-800 rounded-full p-0.5 shrink-0"
+        class="flex items-center bg-[#070b13] border border-slate-800 rounded-full p-0.5 shrink-0"
       >
         <span
           class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-500/40 whitespace-nowrap"
         >
-          3D 智能装箱
+          <span class="min-[1440px]:hidden">3D 装箱</span>
+          <span class="hidden min-[1440px]:inline">3D 智能装箱</span>
         </span>
         <a
           href="https://vrp-sandbox.pages.dev"
           target="_blank"
           rel="noopener noreferrer"
-          title="跳转至智途 VRP 路径规划沙盘（vrp-sandbox.pages.dev）"
-          class="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium text-slate-400 hover:text-emerald-300 transition-colors whitespace-nowrap"
+          title="在新标签页打开智途 VRP 路径规划沙盘（vrp-sandbox.pages.dev）"
+          class="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium text-slate-300 hover:text-emerald-300 transition-colors whitespace-nowrap"
         >
-          <span>智途 VRP 路径规划</span>
+          <span class="min-[1440px]:hidden">VRP 路径</span>
+          <span class="hidden min-[1440px]:inline">智途 VRP 路径规划</span>
           <ExternalLink class="w-3 h-3 opacity-80" />
         </a>
       </nav>
@@ -195,8 +197,8 @@ onBeforeUnmount(() => {
           @click="store.setAlgorithm('ep-annealing')"
           :title="
             store.annealingStale
-              ? '当前货单/约束已变更，点击重新运行 1.5s 退火寻优'
-              : '在 Web Worker 中运行 1.5s 极点模拟退火元启发式寻优'
+              ? '当前货单/约束已变更，点击重新运行模拟退火寻优（最大预算 1.5s）'
+              : '在 Web Worker 中运行极点模拟退火元启发式寻优（最大预算 1.5s，收敛后提前完成）'
           "
           :class="[
             'relative flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap',
@@ -212,7 +214,7 @@ onBeforeUnmount(() => {
             class="w-3 h-3 animate-spin text-violet-300"
           />
           <Sparkles v-else class="w-3 h-3 text-violet-400" />
-          <span>退火寻优 (1.5s)</span>
+          <span>退火寻优</span>
           <span
             v-if="store.annealingStale && !store.isAnnealing"
             title="旧退火结果已过期"
@@ -271,11 +273,12 @@ onBeforeUnmount(() => {
         <button
           type="button"
           @click="triggerImportClick"
-          title="导入 zhitu-pack-v1 方案或精简货单 JSON"
+          title="导入 zhitu-pack-v1 方案、VRP 单车货单或精简货单 JSON"
           class="flex items-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-medium bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
         >
           <Upload class="w-3.5 h-3.5 text-cyan-400" />
-          <span class="hidden min-[1400px]:inline">导入 JSON</span>
+          <span class="min-[1440px]:hidden">导入</span>
+          <span class="hidden min-[1440px]:inline">导入 JSON</span>
         </button>
 
         <div ref="exportMenuRef" class="relative">
@@ -285,7 +288,8 @@ onBeforeUnmount(() => {
             class="flex items-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-medium bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Download class="w-3.5 h-3.5" />
-            <span>导出 BOM</span>
+            <span class="min-[1440px]:hidden">导出</span>
+            <span class="hidden min-[1440px]:inline">导出 BOM</span>
             <ChevronDown class="w-3 h-3 opacity-80" />
           </button>
 

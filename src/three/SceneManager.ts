@@ -67,17 +67,20 @@ export class SceneManager {
   private lastFrameTime = performance.now()
   private onHover: (event: SceneHoverEvent | null) => void
   private onSelect: (itemId: string | null) => void
+  private onCameraManualOrbit?: () => void
 
   constructor(
     mount: HTMLElement,
     callbacks: {
       onHover: (event: SceneHoverEvent | null) => void
       onSelect: (itemId: string | null) => void
+      onCameraManualOrbit?: () => void
     }
   ) {
     this.mount = mount
     this.onHover = callbacks.onHover
     this.onSelect = callbacks.onSelect
+    this.onCameraManualOrbit = callbacks.onCameraManualOrbit
 
     // Scene with dark studio gradient backdrop (#0B0F17)
     this.scene = new THREE.Scene()
@@ -111,6 +114,7 @@ export class SceneManager {
     this.controls.maxDistance = 32
     this.controls.addEventListener('start', () => {
       this.cameraPresets.cancel()
+      this.onCameraManualOrbit?.()
     })
 
     // 3-Point Studio Lighting + Hemisphere Ambient Light

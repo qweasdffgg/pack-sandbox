@@ -43,6 +43,21 @@ function handleKeyDown(e: KeyboardEvent) {
     store.stepForward()
   } else if (e.code === 'ArrowLeft') {
     store.stepBackward()
+  } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    const key = e.key.toLowerCase()
+    if (key === '1' || key === 'r') {
+      store.triggerCameraPreset('iso')
+    } else if (key === '2') {
+      store.triggerCameraPreset('top')
+    } else if (key === '3') {
+      store.triggerCameraPreset('side')
+    } else if (key === '4') {
+      store.triggerCameraPreset('door')
+    } else if (key === 'x') {
+      store.xrayMode = !store.xrayMode
+    } else if (key === 'c') {
+      store.showCog = !store.showCog
+    }
   }
 }
 
@@ -84,12 +99,12 @@ onBeforeUnmount(() => {
     <!-- Top Command Bar (48px) -->
     <TopBar />
 
-    <!-- Global Non-Blocking Dark Toast Banner (positioned cleanly below floating KPI bar) -->
+    <!-- Global Non-Blocking Dark Toast Banner (docked cleanly above bottom playback console, zero overlap with top-left inspector chip) -->
     <div
       v-if="store.toast"
       role="status"
       :class="[
-        'fixed top-[102px] left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-3.5 py-2 rounded-lg border shadow-2xl backdrop-blur-xl flex items-center gap-2 text-xs',
+        'fixed bottom-[92px] left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-3.5 py-2 rounded-lg border shadow-2xl backdrop-blur-xl flex items-center gap-2 text-xs',
         store.toast.type === 'error'
           ? 'bg-rose-950/95 border-rose-500/60 text-rose-100'
           : store.toast.type === 'success'

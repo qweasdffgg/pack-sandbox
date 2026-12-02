@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
+  AlertTriangle,
   Crosshair,
   Eye,
   FastForward,
@@ -8,6 +9,7 @@ import {
   PanelLeftOpen,
   PanelRightOpen,
   Pause,
+  Pencil,
   Play,
   RotateCcw,
   SkipBack,
@@ -81,13 +83,21 @@ onMounted(() => {
     onSelect: (itemId) => {
       store.selectItem(itemId)
     },
+    onCameraManualOrbit: () => {
+      store.activeCameraPreset = null
+    },
   })
   store.registerScreenshotCapture(() => sceneManager?.captureSnapshotPng() ?? null)
+  store.registerCameraTrigger((preset) => {
+    sceneManager?.setCameraPreset(preset)
+  })
+  store.activeCameraPreset = 'iso'
   syncFullScene(true)
 })
 
 onBeforeUnmount(() => {
   store.registerScreenshotCapture(null)
+  store.registerCameraTrigger(null)
   sceneManager?.dispose()
   sceneManager = null
 })
@@ -146,14 +156,19 @@ watch(
 )
 
 function triggerCamera(preset: CameraPreset) {
-  sceneManager?.setCameraPreset(preset)
+  store.triggerCameraPreset(preset)
 }
 
-const CAMERAS: Array<{ id: CameraPreset; label: string }> = [
-  { id: 'iso', label: '等轴测' },
-  { id: 'top', label: '俯视' },
-  { id: 'side', label: '侧视' },
-  { id: 'door', label: '车门正视' },
+const CAMERAS: Array<{
+  id: CameraPreset
+  label: string
+  shortLabel: string
+  shortcut: string
+}> = [
+  { id: 'iso', label: '等轴测', shortLabel: '等轴', shortcut: '1 / R' },
+  { id: 'top', label: '俯视', shortLabel: '俯视', shortcut: '2' },
+  { id: 'side', label: '侧视', shortLabel: '侧视', shortcut: '3' },
+  { id: 'door', label: '车门正视', shortLabel: '车门', shortcut: '4' },
 ]
 
 const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
@@ -246,9 +261,12 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
 
       <div class="flex items-center gap-1.5 whitespace-nowrap">
         <span class="text-slate-400">重心</span>
-        <span
+        <button
+          type="button"
+          @click="store.openRightTab('charts')"
+          title="点击查看右侧货厢顶视重心靶图"
           :class="[
-            'inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold border',
+            'inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold border cursor-pointer transition-opacity hover:opacity-90',
             store.liveCoG.isBalanced
               ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
               : 'bg-rose-500/15 text-rose-300 border-rose-500/40',
@@ -261,8 +279,89 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
             ]"
           />
           {{ store.liveCoG.isBalanced ? '安全合规' : '偏载告警' }}
-        </span>
+        </button>
       </div>
+
+      <template v-if="store.currentResult.unplaced.length > 0">
+        <div class="w-px h-3.5 bg-slate-800 shrink-0" />
+        <button
+          type="button"
+          @click="store.openRightTab('diagnostics')"
+          title="点击打开右侧异常诊断面板定位未装件根因"
+          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-500/45 cursor-pointer whitespace-nowrap transition-colors"
+        >
+          <AlertTriangle class="w-3 h-3 text-rose-400" />
+          <span>未装 {{ store.currentResult.unplaced.length }} 件</span>
+        </button>
+      </template>
+    </div>
+
+    <!-- ACTIVE 3D SELECTION / SKU ISOLATION INSPECTOR PILL -->
+    <div
+      v-if="store.selectedPlacement"
+      class="absolute top-14 left-3 z-20 max-w-[min(92%,380px)] bg-slate-950/90 backdrop-blur-xl border border-cyan-500/50 rounded-lg px-2.5 py-1.5 shadow-xl flex items-center gap-2 text-[11px]"
+    >
+      <span
+        class="w-2.5 h-2.5 rounded-sm shrink-0"
+        :style="{ backgroundColor: store.selectedPlacement.color }"
+      />
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5">
+          <span class="font-mono text-[10px] font-bold text-cyan-300 shrink-0">
+            #{{ store.selectedPlacement.stepOrder }}
+          </span>
+          <span class="font-semibold text-slate-100 truncate">
+            {{ store.selectedPlacement.name }}
+          </span>
+        </div>
+        <div class="font-mono text-[10px] text-slate-400 truncate">
+          {{ store.selectedPlacement.dx }}×{{ store.selectedPlacement.dz }}×{{ store.selectedPlacement.dy }}mm · {{ store.selectedPlacement.weightKg }}kg
+        </div>
+      </div>
+      <button
+        type="button"
+        @click="store.openEditSkuModal(store.selectedPlacement.skuId)"
+        title="编辑此货箱所属 SKU 参数"
+        class="inline-flex items-center gap-1 px-1.5 py-1 rounded text-[10px] font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/40 cursor-pointer shrink-0 whitespace-nowrap"
+      >
+        <Pencil class="w-2.5 h-2.5" />
+        <span>编辑 SKU</span>
+      </button>
+      <button
+        type="button"
+        @click="store.selectItem(null)"
+        title="退出聚焦隔离 (Esc 或点击空白处)"
+        class="inline-flex items-center gap-0.5 px-1.5 py-1 rounded text-[10px] text-slate-300 hover:text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 cursor-pointer shrink-0 whitespace-nowrap"
+      >
+        <X class="w-3 h-3" />
+        <span>取消</span>
+      </button>
+    </div>
+
+    <div
+      v-else-if="store.highlightedSkuSummary"
+      class="absolute top-14 left-3 z-20 max-w-[min(92%,380px)] bg-slate-950/90 backdrop-blur-xl border border-amber-500/50 rounded-lg px-2.5 py-1.5 shadow-xl flex items-center gap-2 text-[11px]"
+    >
+      <span
+        class="w-2.5 h-2.5 rounded-sm shrink-0"
+        :style="{ backgroundColor: store.highlightedSkuSummary.color }"
+      />
+      <div class="min-w-0 flex-1">
+        <div class="font-semibold text-amber-100 truncate">
+          高亮 SKU：{{ store.highlightedSkuSummary.name }}
+        </div>
+        <div class="font-mono text-[10px] text-amber-300/80">
+          3D 已装 {{ store.highlightedSkuSummary.placedCount }} 件 · 按 Esc 恢复全景
+        </div>
+      </div>
+      <button
+        type="button"
+        @click="store.highlightSkuIn3D(null)"
+        class="inline-flex items-center gap-0.5 px-1.5 py-1 rounded text-[10px] text-amber-200 hover:text-white bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 cursor-pointer shrink-0 whitespace-nowrap"
+      >
+        <X class="w-3 h-3" />
+        <span>取消高亮</span>
+      </button>
     </div>
 
     <!-- NON-BLOCKING FLOATING ANNEALING PROGRESS BAR -->
@@ -307,10 +406,10 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
     <!-- RAYCASTER HOVER HUD TOOLTIP -->
     <div
       v-if="hoveredEvent"
-      class="pointer-events-none absolute z-30 w-60 bg-slate-950/92 backdrop-blur-md border border-cyan-500/50 rounded-lg p-2.5 shadow-2xl text-xs"
+      class="pointer-events-none absolute z-30 w-64 bg-slate-950/94 backdrop-blur-md border border-cyan-500/50 rounded-lg p-2.5 shadow-2xl text-xs"
       :style="{
-        left: `${Math.min(hoveredEvent.x + 16, (canvasHostRef?.clientWidth ?? 720) - 255)}px`,
-        top: `${Math.max(58, Math.min(hoveredEvent.y - 10, (canvasHostRef?.clientHeight ?? 680) - 185))}px`,
+        left: `${Math.min(hoveredEvent.x + 16, (canvasHostRef?.clientWidth ?? 720) - 270)}px`,
+        top: `${Math.max(58, Math.min(hoveredEvent.y - 10, (canvasHostRef?.clientHeight ?? 680) - 210))}px`,
       }"
     >
       <div class="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-slate-800">
@@ -328,31 +427,39 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
         </span>
       </div>
 
-      <div class="grid grid-cols-2 gap-y-1 text-[11px] font-mono">
-        <span class="text-slate-400">SKU / 品类</span>
-        <span class="text-right text-slate-200">
-          {{ hoveredEvent.placement.skuId }} ·
-          {{ CATEGORY_LABELS[hoveredEvent.placement.category] }}
-        </span>
-        <span class="text-slate-400">摆放尺寸</span>
-        <span class="text-right text-slate-200">
-          {{ hoveredEvent.placement.dx }}×{{ hoveredEvent.placement.dz }}×{{
-            hoveredEvent.placement.dy
-          }}mm
-        </span>
-        <span class="text-slate-400">落位坐标</span>
-        <span class="text-right text-cyan-300">
-          ({{ hoveredEvent.placement.x }}, {{ hoveredEvent.placement.y }},
-          {{ hoveredEvent.placement.z }})
-        </span>
-        <span class="text-slate-400">单件重量</span>
-        <span class="text-right text-slate-200">
-          {{ hoveredEvent.placement.weightKg }} kg
-        </span>
-        <span class="text-slate-400">底面支撑比</span>
-        <span class="text-right text-emerald-300">
-          {{ Math.round(hoveredEvent.placement.supportRatio * 100) }}%
-        </span>
+      <div class="space-y-1 text-[11px] font-mono">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-sans text-slate-400 shrink-0">SKU / 品类</span>
+          <span class="text-right text-slate-200 whitespace-nowrap truncate">
+            {{ hoveredEvent.placement.skuId }} · {{ CATEGORY_LABELS[hoveredEvent.placement.category] }}
+          </span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-sans text-slate-400 shrink-0">摆放尺寸</span>
+          <span class="text-right text-slate-200 whitespace-nowrap">
+            {{ hoveredEvent.placement.dx }}×{{ hoveredEvent.placement.dz }}×{{
+              hoveredEvent.placement.dy
+            }} mm
+          </span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-sans text-slate-400 shrink-0">落位坐标</span>
+          <span class="text-right text-cyan-300 whitespace-nowrap">
+            ({{ hoveredEvent.placement.x }}, {{ hoveredEvent.placement.y }}, {{ hoveredEvent.placement.z }}) mm
+          </span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-sans text-slate-400 shrink-0">单件重量</span>
+          <span class="text-right text-slate-200 whitespace-nowrap">
+            {{ hoveredEvent.placement.weightKg }} kg
+          </span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-sans text-slate-400 shrink-0">底面支撑比</span>
+          <span class="text-right text-emerald-300 whitespace-nowrap">
+            {{ Math.round(hoveredEvent.placement.supportRatio * 100) }}%
+          </span>
+        </div>
       </div>
 
       <div
@@ -372,6 +479,10 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
           易碎品 · 禁止上压
         </span>
       </div>
+
+      <div class="mt-1.5 pt-1 border-t border-slate-800/70 text-[9.5px] text-slate-400">
+        左键点击聚焦隔离 · 空白处或 Esc 恢复
+      </div>
     </div>
 
     <!-- BOTTOM-CENTER FLOATING PLAYBACK & CAMERA CONSOLE -->
@@ -379,7 +490,7 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
       class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(95%,740px)] bg-slate-950/88 backdrop-blur-xl border border-slate-700/80 rounded-xl px-3.5 py-2.5 shadow-2xl shadow-black/60 space-y-2"
     >
       <div class="flex items-center justify-between gap-2 text-[11px]">
-        <div class="flex items-center gap-1.5 flex-1 min-w-0 overflow-hidden">
+        <div class="flex items-center gap-1.5 flex-1 min-w-0 overflow-hidden pr-2">
           <span
             class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0"
           >
@@ -393,13 +504,13 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
             <span class="font-semibold text-slate-100 truncate">
               {{ store.activeStepPlacement.name }}
             </span>
-            <span class="font-mono text-[10px] text-slate-400 hidden xl:inline shrink-0">
+            <span class="font-mono text-[10px] text-slate-400 hidden min-[1440px]:inline shrink-0">
               ({{ store.activeStepPlacement.x }}, {{ store.activeStepPlacement.y }},
               {{ store.activeStepPlacement.z }})mm
             </span>
           </template>
           <span v-else class="text-slate-400 truncate">
-            空箱就绪 · 按空格播放从车门滑入装车动画
+            空箱就绪 · 按 Space 播放逐件装车动画
           </span>
         </div>
 
@@ -412,9 +523,16 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
               :key="cam.id"
               type="button"
               @click="triggerCamera(cam.id)"
-              class="px-2 py-0.5 text-[10px] font-medium text-slate-300 hover:text-cyan-300 hover:bg-slate-800 rounded transition-colors cursor-pointer whitespace-nowrap"
+              :title="`切换${cam.label}视角 (快捷键 ${cam.shortcut})`"
+              :class="[
+                'px-2 py-0.5 text-[10px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap',
+                store.activeCameraPreset === cam.id
+                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
+                  : 'text-slate-300 hover:text-cyan-300 hover:bg-slate-800 border border-transparent',
+              ]"
             >
-              {{ cam.label }}
+              <span class="min-[1440px]:hidden">{{ cam.shortLabel }}</span>
+              <span class="hidden min-[1440px]:inline">{{ cam.label }}</span>
             </button>
           </div>
 
@@ -424,7 +542,7 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
             <button
               type="button"
               @click="store.showCog = !store.showCog"
-              title="显示/隐藏三维重心球与安全区"
+              title="显示/隐藏三维重心球与安全区 (快捷键 C)"
               :class="[
                 'flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap',
                 store.showCog
@@ -438,7 +556,7 @@ const SPEEDS: PlaybackSpeed[] = [1, 2, 4]
             <button
               type="button"
               @click="store.xrayMode = !store.xrayMode"
-              title="切换 X-Ray 半透明透视模式观察内部堆叠支撑"
+              title="切换 X-Ray 半透明透视模式观察内部堆叠支撑 (快捷键 X)"
               :class="[
                 'flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap',
                 store.xrayMode

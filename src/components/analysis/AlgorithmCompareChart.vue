@@ -53,39 +53,51 @@ function renderChart() {
     ? ['层砌基线', '极点法', '退火寻优']
     : ['层砌基线', '极点法']
 
-  const barWidth = hasSa ? 14 : 20
+  // Consistent integer-rounded bar labels with generous barGap prevent collisions on 296-340px panels
+  // while tooltips always display full 1-decimal precision (e.g., 56.5%).
+  const barWidth = hasSa ? 12 : 18
+  const barGap = hasSa ? '36%' : '26%'
+  const labelFontSize = hasSa ? 8.5 : 9
+  const formatBarLabel = ({ value }: { value: unknown }) =>
+    `${Math.round(Number(value))}%`
 
   const series: SeriesOption[] = [
     {
       name: '层砌基线',
       type: 'bar',
       barMaxWidth: barWidth,
+      barGap,
+      barCategoryGap: hasSa ? '22%' : '28%',
       itemStyle: { color: '#f59e0b', borderRadius: [3, 3, 0, 0] },
       label: {
         show: true,
         position: 'top',
+        distance: 3,
         color: '#fcd34d',
-        fontSize: hasSa ? 8.5 : 9.5,
+        fontSize: labelFontSize,
         fontFamily: 'JetBrains Mono, monospace',
-        formatter: ({ value }: { value: unknown }) =>
-          `${Number(value).toFixed(hasSa ? 0 : 1)}%`,
+        formatter: formatBarLabel,
       },
+      labelLayout: { moveOverlap: 'shiftY' },
       data: lyData,
     },
     {
       name: '极点法',
       type: 'bar',
       barMaxWidth: barWidth,
+      barGap,
+      barCategoryGap: hasSa ? '22%' : '28%',
       itemStyle: { color: '#06b6d4', borderRadius: [3, 3, 0, 0] },
       label: {
         show: true,
         position: 'top',
+        distance: 3,
         color: '#67e8f9',
-        fontSize: hasSa ? 8.5 : 9.5,
+        fontSize: labelFontSize,
         fontFamily: 'JetBrains Mono, monospace',
-        formatter: ({ value }: { value: unknown }) =>
-          `${Number(value).toFixed(hasSa ? 0 : 1)}%`,
+        formatter: formatBarLabel,
       },
+      labelLayout: { moveOverlap: 'shiftY' },
       data: epData,
     },
   ]
@@ -95,16 +107,19 @@ function renderChart() {
       name: '退火寻优',
       type: 'bar',
       barMaxWidth: barWidth,
+      barGap,
+      barCategoryGap: '22%',
       itemStyle: { color: '#a855f7', borderRadius: [3, 3, 0, 0] },
       label: {
         show: true,
         position: 'top',
+        distance: 3,
         color: '#d8b4fe',
-        fontSize: 8.5,
+        fontSize: labelFontSize,
         fontFamily: 'JetBrains Mono, monospace',
-        formatter: ({ value }: { value: unknown }) =>
-          `${Number(value).toFixed(0)}%`,
+        formatter: formatBarLabel,
       },
+      labelLayout: { moveOverlap: 'shiftY' },
       data: [
         Math.round(sa.value.loadRate * 1000) / 10,
         Math.round(sa.value.volumeUtilization * 1000) / 10,
@@ -116,7 +131,7 @@ function renderChart() {
   chart.setOption(
     {
       backgroundColor: 'transparent',
-      animationDuration: 300,
+      animationDuration: 280,
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
@@ -134,10 +149,10 @@ function renderChart() {
         right: 2,
         itemWidth: 9,
         itemHeight: 8,
-        textStyle: { color: '#94a3b8', fontSize: 10 },
+        textStyle: { color: '#cbd5e1', fontSize: 10 },
         data: legendData,
       },
-      grid: { left: 36, right: 10, top: 28, bottom: 22 },
+      grid: { left: 34, right: 8, top: 28, bottom: 20 },
       xAxis: {
         type: 'category',
         data: ['装车率', '空间利用率', '载重比'],
@@ -148,13 +163,13 @@ function renderChart() {
       yAxis: {
         type: 'value',
         min: 0,
-        max: 100,
+        max: 115,
         interval: 25,
         axisLabel: {
-          color: '#64748b',
-          fontSize: 10,
+          color: '#94a3b8',
+          fontSize: 9.5,
           fontFamily: 'JetBrains Mono, monospace',
-          formatter: '{value}%',
+          formatter: (v: number) => (v <= 100 ? `${v}%` : ''),
         },
         splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } },
       },
@@ -212,7 +227,7 @@ watch([ly, ep, sa], () => {
       <span>{{ coverageWarning }}</span>
     </div>
 
-    <div ref="chartRef" class="w-full h-[168px]" />
+    <div ref="chartRef" class="w-full h-[136px] min-[1440px]:h-[166px]" />
 
     <!-- Quick 2/3-Tier Switch Strip -->
     <div class="grid grid-cols-3 gap-1 pt-1 border-t border-slate-800/80 font-mono text-[10px]">

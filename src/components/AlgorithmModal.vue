@@ -66,8 +66,11 @@ const PHYSICS_RULES = [
 
 const SHORTCUTS = [
   { keys: ['Space'], desc: '播放 / 暂停逐件装车动画回放' },
-  { keys: ['←', '→'], desc: '逐件装车回退 1 步 / 前进 1 步' },
-  { keys: ['Esc'], desc: '关闭当前弹窗或取消 3D 货箱选中 / 同 SKU 高亮' },
+  { keys: ['←', '→'], desc: '逐件回退 1 步 / 前进 1 步' },
+  { keys: ['1', '2', '3', '4'], desc: '切换等轴测 / 俯视 / 侧视 / 车门视角' },
+  { keys: ['R'], desc: '一键复位至默认等轴测全景视角' },
+  { keys: ['X', 'C'], desc: '切换 X-Ray 透视 / 三维重心球显示' },
+  { keys: ['Esc'], desc: '关闭弹窗或取消 3D 选中 / SKU 高亮' },
 ]
 </script>
 
@@ -101,7 +104,7 @@ const SHORTCUTS = [
         </div>
 
         <!-- Scrollable 3 Sections -->
-        <div class="flex-1 overflow-y-auto p-4 space-y-4">
+        <div class="flex-1 overflow-y-auto p-3.5 space-y-3">
           <!-- Section 1: 3-Tier Algorithm Comparison Table -->
           <section class="space-y-2">
             <h4 class="flex items-center gap-1.5 text-xs font-semibold text-cyan-300">
@@ -118,11 +121,11 @@ const SHORTCUTS = [
                 <span class="col-span-2">工程定位</span>
               </div>
               <div class="divide-y divide-slate-800/80">
-                <div
-                  v-for="row in ALGO_TIERS"
-                  :key="row.name"
-                  class="grid grid-cols-12 gap-2 px-3 py-2.5 bg-[#101829]/80 items-start"
-                >
+                  <div
+                    v-for="row in ALGO_TIERS"
+                    :key="row.name"
+                    class="grid grid-cols-12 gap-2 px-3 py-2 bg-[#101829]/80 items-start"
+                  >
                   <div class="col-span-3 space-y-1">
                     <div class="font-semibold text-slate-100">{{ row.name }}</div>
                     <span

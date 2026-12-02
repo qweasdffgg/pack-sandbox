@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import {
   AlertTriangle,
   BarChart3,
@@ -12,10 +12,7 @@ import CogBalanceChart from './analysis/CogBalanceChart.vue'
 import LoadSequenceTable from './analysis/LoadSequenceTable.vue'
 import UnplacedDiagnosticList from './analysis/UnplacedDiagnosticList.vue'
 
-type RightTab = 'charts' | 'sequence' | 'diagnostics'
-
 const store = usePackingStore()
-const activeTab = ref<RightTab>('charts')
 
 const unplacedCount = computed(() => store.currentResult.unplaced.length)
 </script>
@@ -31,10 +28,10 @@ const unplacedCount = computed(() => store.currentResult.unplaced.length)
       <div class="grid grid-cols-3 gap-1 flex-1 min-w-0">
         <button
           type="button"
-          @click="activeTab = 'charts'"
+          @click="store.activeRightTab = 'charts'"
           :class="[
             'flex items-center justify-center gap-1 py-1.5 px-1 rounded-md text-[11px] font-medium transition-all cursor-pointer whitespace-nowrap',
-            activeTab === 'charts'
+            store.activeRightTab === 'charts'
               ? 'bg-slate-800 text-cyan-300 border border-cyan-500/35 shadow-sm'
               : 'text-slate-400 hover:text-slate-200 border border-transparent',
           ]"
@@ -45,10 +42,10 @@ const unplacedCount = computed(() => store.currentResult.unplaced.length)
 
         <button
           type="button"
-          @click="activeTab = 'sequence'"
+          @click="store.activeRightTab = 'sequence'"
           :class="[
             'flex items-center justify-center gap-1 py-1.5 px-1 rounded-md text-[11px] font-medium transition-all cursor-pointer whitespace-nowrap',
-            activeTab === 'sequence'
+            store.activeRightTab === 'sequence'
               ? 'bg-slate-800 text-cyan-300 border border-cyan-500/35 shadow-sm'
               : 'text-slate-400 hover:text-slate-200 border border-transparent',
           ]"
@@ -59,10 +56,10 @@ const unplacedCount = computed(() => store.currentResult.unplaced.length)
 
         <button
           type="button"
-          @click="activeTab = 'diagnostics'"
+          @click="store.activeRightTab = 'diagnostics'"
           :class="[
             'flex items-center justify-center gap-1 py-1.5 px-1 rounded-md text-[11px] font-medium transition-all cursor-pointer whitespace-nowrap',
-            activeTab === 'diagnostics'
+            store.activeRightTab === 'diagnostics'
               ? 'bg-slate-800 text-cyan-300 border border-cyan-500/35 shadow-sm'
               : 'text-slate-400 hover:text-slate-200 border border-transparent',
           ]"
@@ -93,8 +90,8 @@ const unplacedCount = computed(() => store.currentResult.unplaced.length)
 
     <!-- Tab 1: ECharts Analytics Dashboard (v-show preserves chart state; ResizeObserver resizes automatically) -->
     <div
-      v-show="activeTab === 'charts'"
-      class="flex-1 overflow-y-auto p-2.5 space-y-2.5"
+      v-show="store.activeRightTab === 'charts'"
+      class="flex-1 overflow-y-auto p-2 space-y-2 min-[1440px]:p-2.5 min-[1440px]:space-y-2.5"
     >
       <AlgorithmCompareChart />
       <CogBalanceChart />
@@ -102,15 +99,15 @@ const unplacedCount = computed(() => store.currentResult.unplaced.length)
 
     <!-- Tab 2: Bidirectional Load Sequence Table -->
     <div
-      v-show="activeTab === 'sequence'"
+      v-show="store.activeRightTab === 'sequence'"
       class="flex-1 min-h-0 flex flex-col overflow-hidden"
     >
-      <LoadSequenceTable :is-visible="activeTab === 'sequence'" />
+      <LoadSequenceTable :is-visible="store.activeRightTab === 'sequence'" />
     </div>
 
     <!-- Tab 3: Unplaced Root-Cause Diagnostics -->
     <div
-      v-show="activeTab === 'diagnostics'"
+      v-show="store.activeRightTab === 'diagnostics'"
       class="flex-1 min-h-0 flex flex-col overflow-hidden"
     >
       <UnplacedDiagnosticList />

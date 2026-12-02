@@ -261,11 +261,11 @@ watch(
 
     <div
       ref="chartRef"
-      class="w-full h-[160px] rounded-md border border-slate-800/90 overflow-hidden"
+      class="w-full h-[132px] min-[1440px]:h-[158px] rounded-md border border-slate-800/90 overflow-hidden"
     />
 
     <!-- Dynamic 2/3-Algorithm Legend -->
-    <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400 px-0.5">
+    <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-300 px-0.5">
       <span class="flex items-center gap-1">
         <i
           :class="[
@@ -290,34 +290,49 @@ watch(
     </div>
 
     <div class="grid grid-cols-3 gap-1.5 font-mono text-[10px]">
-      <div class="bg-[#090e19] border border-slate-800 rounded px-2 py-1">
-        <div class="text-slate-500">X 偏离 (≤{{ Math.round(store.constraints.cogSafeXRatio * 100) }}%)</div>
+      <div class="bg-[#090e19] border border-slate-800 rounded px-1.5 py-1">
+        <div class="text-[9.5px] text-slate-400 whitespace-nowrap">
+          X 偏离 (≤{{ Math.round(store.constraints.cogSafeXRatio * 100) }}%)
+        </div>
         <div
-          :class="
+          :class="[
+            'font-semibold leading-tight mt-0.5',
             liveCoG.offsetXRatio <= store.constraints.cogSafeXRatio
-              ? 'text-emerald-300 font-semibold'
-              : 'text-rose-400 font-semibold'
-          "
+              ? 'text-emerald-300'
+              : 'text-rose-400',
+          ]"
         >
-          {{ (liveCoG.offsetXRatio * 100).toFixed(1) }}% · {{ liveCoG.x }}
+          {{ (liveCoG.offsetXRatio * 100).toFixed(1) }}%
+        </div>
+        <div class="text-[9px] text-slate-400 leading-tight">
+          X {{ liveCoG.x }}mm
         </div>
       </div>
-      <div class="bg-[#090e19] border border-slate-800 rounded px-2 py-1">
-        <div class="text-slate-500">Z 偏离 (≤{{ Math.round(store.constraints.cogSafeZRatio * 100) }}%)</div>
+      <div class="bg-[#090e19] border border-slate-800 rounded px-1.5 py-1">
+        <div class="text-[9.5px] text-slate-400 whitespace-nowrap">
+          Z 偏离 (≤{{ Math.round(store.constraints.cogSafeZRatio * 100) }}%)
+        </div>
         <div
-          :class="
+          :class="[
+            'font-semibold leading-tight mt-0.5',
             liveCoG.offsetZRatio <= store.constraints.cogSafeZRatio
-              ? 'text-emerald-300 font-semibold'
-              : 'text-rose-400 font-semibold'
-          "
+              ? 'text-emerald-300'
+              : 'text-rose-400',
+          ]"
         >
-          {{ (liveCoG.offsetZRatio * 100).toFixed(1) }}% · {{ liveCoG.z }}
+          {{ (liveCoG.offsetZRatio * 100).toFixed(1) }}%
+        </div>
+        <div class="text-[9px] text-slate-400 leading-tight">
+          Z {{ liveCoG.z }}mm
         </div>
       </div>
-      <div class="bg-[#090e19] border border-slate-800 rounded px-2 py-1">
-        <div class="text-slate-500">重心高 Y</div>
-        <div class="text-cyan-300 font-semibold">
-          {{ liveCoG.y }}mm ({{ Math.round((liveCoG.y / store.container.heightMm) * 100) }}%)
+      <div class="bg-[#090e19] border border-slate-800 rounded px-1.5 py-1">
+        <div class="text-[9.5px] text-slate-400 whitespace-nowrap">重心高 Y</div>
+        <div class="text-cyan-300 font-semibold leading-tight mt-0.5">
+          {{ Math.round((liveCoG.y / store.container.heightMm) * 100) }}%
+        </div>
+        <div class="text-[9px] text-slate-400 leading-tight">
+          Y {{ liveCoG.y }}mm
         </div>
       </div>
     </div>

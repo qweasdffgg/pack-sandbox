@@ -65,6 +65,13 @@ const COG_PRESETS = [
   { label: '标准 (±15%/±10%)', x: 0.15, z: 0.1 },
   { label: '宽松 (±20%/±14%)', x: 0.2, z: 0.14 },
 ]
+
+const CONTAINER_SHORT_LABELS: Record<string, string> = {
+  '20gp': '20GP',
+  '40gp': '40GP',
+  '42m-van': '4.2m 厢货',
+  '96m-van': '9.6m 厢货',
+}
 </script>
 
 <template>
@@ -109,20 +116,21 @@ const COG_PRESETS = [
             ]"
           >
             <Settings2 class="w-2.5 h-2.5" />
-            <span>自定义尺寸/限重</span>
+            <span class="min-[1440px]:hidden">自定义</span>
+            <span class="hidden min-[1440px]:inline">自定义尺寸/限重</span>
           </button>
         </div>
 
         <div class="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
           <div class="bg-[#0a101d] border border-slate-800/80 rounded px-2 py-1">
-            <div class="text-slate-500">内廓 mm ({{ containerVolM3.toFixed(1) }}m³)</div>
-            <div class="text-slate-200 font-semibold mt-0.5">
+            <div class="text-slate-400">内廓 mm ({{ containerVolM3.toFixed(1) }}m³)</div>
+            <div class="text-slate-100 font-semibold mt-0.5">
               {{ store.container.lengthMm }}×{{ store.container.widthMm }}×{{ store.container.heightMm }}
             </div>
           </div>
           <div class="bg-[#0a101d] border border-slate-800/80 rounded px-2 py-1">
-            <div class="text-slate-500">限重 / 货单总重</div>
-            <div class="text-slate-200 font-semibold mt-0.5">
+            <div class="text-slate-400">限重 / 货单总重</div>
+            <div class="text-slate-100 font-semibold mt-0.5">
               {{ store.container.maxWeightKg }} /
               <span
                 :class="
@@ -148,14 +156,15 @@ const COG_PRESETS = [
               :key="c.id"
               type="button"
               @click="store.updateContainerSpec(c)"
+              :title="`${c.name} (${c.lengthMm}×${c.widthMm}×${c.heightMm}mm)`"
               :class="[
-                'py-1 px-1 rounded border font-mono text-[9px] cursor-pointer truncate',
+                'py-1 px-1 rounded border text-[9.5px] font-medium cursor-pointer truncate',
                 store.container.id === c.id
                   ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
-                  : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200',
+                  : 'bg-slate-950 text-slate-300 border-slate-800 hover:text-white',
               ]"
             >
-              {{ c.id.toUpperCase() }}
+              {{ CONTAINER_SHORT_LABELS[c.id] ?? c.id.toUpperCase() }}
             </button>
           </div>
           <div class="grid grid-cols-3 gap-1.5 font-mono">
@@ -227,16 +236,16 @@ const COG_PRESETS = [
         </div>
       </section>
 
-      <!-- 2. 6 Real-Time Physics Constraints -->
+      <!-- 2. 6 Real-Time Physics Constraints (Compact 2×2 Toggle Grid) -->
       <section class="bg-[#111827] border border-slate-800/90 rounded-lg p-2.5 space-y-2 text-[11px]">
         <div class="flex items-center justify-between">
           <span class="font-semibold text-amber-300">6 项物理约束实时开关</span>
-          <span class="font-mono text-[10px] text-slate-500">即时重算</span>
+          <span class="font-mono text-[10px] text-slate-400">即时重算</span>
         </div>
 
         <div class="pt-0.5">
           <div class="flex justify-between mb-1">
-            <span class="text-slate-300">1. 最小底面支撑比</span>
+            <span class="text-slate-200">最小底面支撑比</span>
             <span class="font-mono font-semibold text-cyan-300">
               {{ store.constraints.minSupportRatio.toFixed(2) }} ({{
                 Math.round(store.constraints.minSupportRatio * 100)
@@ -260,9 +269,12 @@ const COG_PRESETS = [
           />
         </div>
 
-        <div class="space-y-1.5 pt-1 border-t border-slate-800/80">
-          <label class="flex items-center justify-between cursor-pointer py-0.5">
-            <span class="text-slate-300">2. 禁倒置约束 (keepUp)</span>
+        <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80 text-[10.5px]">
+          <label
+            title="开启后，标记「禁倒置」的货箱仅允许水平 2 向旋转"
+            class="flex items-center justify-between gap-1 px-2 py-1 rounded bg-[#0a101d] border border-slate-800/90 hover:border-slate-700 cursor-pointer"
+          >
+            <span class="text-slate-200 truncate">禁倒置</span>
             <input
               type="checkbox"
               :checked="store.constraints.enforceKeepUp"
@@ -271,12 +283,15 @@ const COG_PRESETS = [
                   enforceKeepUp: ($event.target as HTMLInputElement).checked,
                 })
               "
-              class="w-3.5 h-3.5 accent-cyan-400 cursor-pointer"
+              class="w-3.5 h-3.5 accent-cyan-400 cursor-pointer shrink-0"
             />
           </label>
 
-          <label class="flex items-center justify-between cursor-pointer py-0.5">
-            <span class="text-slate-300">3. 易碎防压 (fragile)</span>
+          <label
+            title="开启后，易碎品顶面禁止堆放任何货物"
+            class="flex items-center justify-between gap-1 px-2 py-1 rounded bg-[#0a101d] border border-slate-800/90 hover:border-slate-700 cursor-pointer"
+          >
+            <span class="text-slate-200 truncate">易碎防压</span>
             <input
               type="checkbox"
               :checked="store.constraints.enforceFragility"
@@ -285,12 +300,15 @@ const COG_PRESETS = [
                   enforceFragility: ($event.target as HTMLInputElement).checked,
                 })
               "
-              class="w-3.5 h-3.5 accent-rose-400 cursor-pointer"
+              class="w-3.5 h-3.5 accent-rose-400 cursor-pointer shrink-0"
             />
           </label>
 
-          <label class="flex items-center justify-between cursor-pointer py-0.5">
-            <span class="text-slate-300">4. 顶面直接承压上限</span>
+          <label
+            title="开启后，按接触面积分摊校验每件货箱直接顶面承重"
+            class="flex items-center justify-between gap-1 px-2 py-1 rounded bg-[#0a101d] border border-slate-800/90 hover:border-slate-700 cursor-pointer"
+          >
+            <span class="text-slate-200 truncate">顶面承压</span>
             <input
               type="checkbox"
               :checked="store.constraints.enforceLoadBearing"
@@ -299,12 +317,15 @@ const COG_PRESETS = [
                   enforceLoadBearing: ($event.target as HTMLInputElement).checked,
                 })
               "
-              class="w-3.5 h-3.5 accent-amber-400 cursor-pointer"
+              class="w-3.5 h-3.5 accent-amber-400 cursor-pointer shrink-0"
             />
           </label>
 
-          <label class="flex items-center justify-between cursor-pointer py-0.5">
-            <span class="text-slate-300">5. 整车总重限载校验</span>
+          <label
+            title="开启后，整车已装总重严禁超过货厢额定限重"
+            class="flex items-center justify-between gap-1 px-2 py-1 rounded bg-[#0a101d] border border-slate-800/90 hover:border-slate-700 cursor-pointer"
+          >
+            <span class="text-slate-200 truncate">整车限载</span>
             <input
               type="checkbox"
               :checked="store.constraints.enforceWeightLimit"
@@ -313,14 +334,14 @@ const COG_PRESETS = [
                   enforceWeightLimit: ($event.target as HTMLInputElement).checked,
                 })
               "
-              class="w-3.5 h-3.5 accent-emerald-400 cursor-pointer"
+              class="w-3.5 h-3.5 accent-emerald-400 cursor-pointer shrink-0"
             />
           </label>
         </div>
 
-        <div class="pt-1.5 border-t border-slate-800/80 space-y-1">
+        <div class="pt-1 border-t border-slate-800/80 space-y-1">
           <div class="flex justify-between">
-            <span class="text-slate-300">6. 重心安全区 (X/Z)</span>
+            <span class="text-slate-200">重心安全区 (X/Z)</span>
             <span class="font-mono text-[10px] text-emerald-300">
               ±{{ Math.round(store.constraints.cogSafeXRatio * 100) }}% / ±{{
                 Math.round(store.constraints.cogSafeZRatio * 100)
@@ -332,6 +353,7 @@ const COG_PRESETS = [
               v-for="p in COG_PRESETS"
               :key="p.label"
               type="button"
+              :title="p.label"
               @click="
                 store.updateConstraints({
                   cogSafeXRatio: p.x,
@@ -339,10 +361,10 @@ const COG_PRESETS = [
                 })
               "
               :class="[
-                'py-0.5 px-1 rounded text-[9px] font-medium border cursor-pointer transition-colors',
+                'py-0.5 px-1 rounded text-[10px] font-medium border cursor-pointer transition-colors',
                 Math.abs(store.constraints.cogSafeXRatio - p.x) < 0.005
                   ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45'
-                  : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200',
+                  : 'bg-slate-900 text-slate-300 border-slate-800 hover:text-white',
               ]"
             >
               {{ p.label.split(' ')[0] }}
@@ -354,14 +376,14 @@ const COG_PRESETS = [
       <!-- 3. Seeded Random Order Generator (Mulberry32) -->
       <section class="bg-[#111827] border border-slate-800/90 rounded-lg p-2 space-y-1.5">
         <div class="flex items-center justify-between text-[11px]">
-          <span class="text-slate-300 font-medium">确定性种子随机货单</span>
-          <span class="font-mono text-[10px] text-slate-500">Mulberry32</span>
+          <span class="text-slate-200 font-medium">确定性种子随机货单</span>
+          <span class="font-mono text-[10px] text-slate-400">Mulberry32</span>
         </div>
         <div class="flex items-center gap-1.5">
           <div
             class="flex items-center flex-1 bg-slate-950/90 border border-slate-800 rounded px-2 py-1"
           >
-            <span class="font-mono text-[10px] text-slate-500 mr-1.5">SEED</span>
+            <span class="font-mono text-[10px] text-slate-400 mr-1.5">SEED</span>
             <input
               v-model.number="seedInput"
               @keydown.enter="applySeedOrder"
@@ -387,7 +409,7 @@ const COG_PRESETS = [
         </div>
       </section>
 
-      <!-- 4. SKU Manifest with + Add SKU, Edit (Pencil) & Delete -->
+      <!-- 4. SKU Manifest with + Add SKU, Click-to-Highlight in 3D, Edit & Delete -->
       <section class="space-y-1.5">
         <div class="flex items-center justify-between px-0.5 text-[11px]">
           <span class="flex items-center gap-1.5 font-semibold text-slate-200">
@@ -408,11 +430,13 @@ const COG_PRESETS = [
           <div
             v-for="sku in store.skus"
             :key="sku.skuId"
+            @click="store.highlightSkuIn3D(sku.skuId, true)"
+            title="点击在 3D 视口高亮 / 取消高亮此 SKU 的所有已装货箱"
             :class="[
-              'group relative bg-[#111827] hover:bg-[#152033] border rounded-lg p-2 transition-colors',
+              'group relative bg-[#111827] hover:bg-[#152033] border rounded-lg p-2 transition-colors cursor-pointer',
               store.highlightedSkuId === sku.skuId
-                ? 'border-amber-400/70 bg-amber-950/20'
-                : 'border-slate-800/90',
+                ? 'border-amber-400/75 bg-amber-950/25 ring-1 ring-amber-400/30'
+                : 'border-slate-800/90 hover:border-slate-700',
             ]"
           >
             <div
@@ -426,16 +450,16 @@ const COG_PRESETS = [
                   <span class="text-[11px] font-semibold text-slate-100 truncate">
                     {{ sku.name }}
                   </span>
-                  <span class="text-[9px] px-1 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">
+                  <span class="text-[9.5px] px-1 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">
                     {{ CATEGORY_LABELS[sku.category] }}
                   </span>
                 </div>
-                <div class="flex items-center gap-0.5 shrink-0">
+                <div class="flex items-center gap-0.5 shrink-0" @click.stop>
                   <button
                     type="button"
                     @click="store.openEditSkuModal(sku.skuId)"
                     title="编辑 SKU 参数"
-                    class="p-1 rounded text-slate-500 hover:text-cyan-300 hover:bg-slate-800 transition-colors cursor-pointer"
+                    class="p-1 rounded text-slate-400 hover:text-cyan-300 hover:bg-slate-800 transition-colors cursor-pointer"
                   >
                     <Pencil class="w-3 h-3" />
                   </button>
@@ -443,31 +467,34 @@ const COG_PRESETS = [
                     type="button"
                     @click="store.deleteSku(sku.skuId)"
                     title="删除此 SKU"
-                    class="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors cursor-pointer"
+                    class="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors cursor-pointer"
                   >
                     <Trash2 class="w-3 h-3" />
                   </button>
                 </div>
               </div>
 
-              <div class="font-mono text-[10px] text-slate-400 mt-0.5">
+              <div class="font-mono text-[10px] text-slate-300 mt-0.5">
                 {{ sku.lengthMm }}×{{ sku.widthMm }}×{{ sku.heightMm }}mm ·
                 {{ sku.weightKg }}kg
-                <span v-if="!sku.fragile" class="text-slate-500">
+                <span v-if="!sku.fragile" class="text-slate-400">
                   · 承压{{ sku.maxTopLoadKg }}kg
                 </span>
               </div>
 
-              <div class="flex items-center justify-between gap-1.5 mt-1.5 pt-1 border-t border-slate-800/75">
+              <div
+                class="flex items-center justify-between gap-1.5 mt-1.5 pt-1 border-t border-slate-800/75"
+                @click.stop
+              >
                 <div class="flex items-center gap-1">
                   <button
                     type="button"
                     @click="store.toggleSkuFlag(sku.skuId, 'keepUp')"
                     :class="[
-                      'flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] border cursor-pointer',
+                      'flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9.5px] border cursor-pointer transition-colors',
                       sku.keepUp
-                        ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
-                        : 'bg-slate-900 text-slate-500 border-slate-800',
+                        ? 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+                        : 'bg-slate-900 text-slate-400 border-slate-700/80 hover:text-slate-200',
                     ]"
                   >
                     <ArrowUp class="w-2.5 h-2.5" />
@@ -477,10 +504,10 @@ const COG_PRESETS = [
                     type="button"
                     @click="store.toggleSkuFlag(sku.skuId, 'fragile')"
                     :class="[
-                      'flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] border cursor-pointer',
+                      'flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9.5px] border cursor-pointer transition-colors',
                       sku.fragile
-                        ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
-                        : 'bg-slate-900 text-slate-500 border-slate-800',
+                        ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                        : 'bg-slate-900 text-slate-400 border-slate-700/80 hover:text-slate-200',
                     ]"
                   >
                     <Wine class="w-2.5 h-2.5" />
@@ -494,7 +521,7 @@ const COG_PRESETS = [
                   <button
                     type="button"
                     @click="store.updateSkuQuantity(sku.skuId, -1)"
-                    class="px-1.5 py-0.5 text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                    class="px-1.5 py-0.5 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
                   >
                     <Minus class="w-3 h-3" />
                   </button>
@@ -504,7 +531,7 @@ const COG_PRESETS = [
                   <button
                     type="button"
                     @click="store.updateSkuQuantity(sku.skuId, 1)"
-                    class="px-1.5 py-0.5 text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                    class="px-1.5 py-0.5 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
                   >
                     <Plus class="w-3 h-3" />
                   </button>
