@@ -1,7 +1,8 @@
 # 智途 · 3D 智能装箱沙盘（pack-sandbox）
 
-> 100% 纯前端、零后端依赖的工业级 3D 集装箱与厢式货车智能装箱优化沙盘，可直接静态部署至 **Cloudflare Pages**。  
-> 与 **[智途 VRP 车辆路径规划沙盘（vrp-sandbox.pages.dev）](https://vrp-sandbox.pages.dev)** 共同构成 **「智途物流优化双件套」**——形成「怎么装（3D Bin Packing）+ 怎么送（VRP）」的完整物流算法作品集闭环。
+> **在线演示（Cloudflare Pages）**：[https://pack-sandbox.pages.dev](https://pack-sandbox.pages.dev)  
+> **兄弟项目（车辆路径规划）**：[智途 VRP · 物流配送路径优化沙盘（vrp-sandbox.pages.dev）](https://vrp-sandbox.pages.dev)  
+> 100% 纯前端、零后端依赖的工业级 3D 集装箱与厢式货车智能装箱优化沙盘，与 `vrp-sandbox` 共同构成 **「智途物流优化双件套」**——形成「怎么装（3D Bin Packing）+ 怎么送（VRP）」的完整物流算法作品集闭环。
 
 ---
 
@@ -84,9 +85,12 @@ npx vue-tsc --noEmit
 
 # 生产构建（输出至 dist/，可直接部署至 Cloudflare Pages）
 npm run build
+
+# 一键构建并发布至 Cloudflare Pages 生产环境
+npm run deploy
 ```
 
 ## 智途物流优化双件套
 
-- **怎么装（3D 装箱优化）**：本项目 `pack-sandbox`（3D 集装箱与厢式货车智能装箱沙盘）
+- **怎么装（3D 装箱优化）**：[智途 · 3D 智能装箱沙盘（pack-sandbox.pages.dev）](https://pack-sandbox.pages.dev)
 - **怎么送（车辆路径规划）**：[智途 VRP 路径规划沙盘（vrp-sandbox.pages.dev）](https://vrp-sandbox.pages.dev)
