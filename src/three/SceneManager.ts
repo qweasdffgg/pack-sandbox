@@ -219,6 +219,10 @@ export class SceneManager {
     this.cargoRenderer.setSelected(itemId)
   }
 
+  public setHighlightedSku(skuId: string | null): void {
+    this.cargoRenderer.setHighlightedSku(skuId)
+  }
+
   public updateCoG(
     cog: CoGReport,
     constraints: PackingConstraints,

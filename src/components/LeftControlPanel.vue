@@ -6,16 +6,20 @@ import {
   Minus,
   Package,
   PanelLeftClose,
+  Pencil,
   Plus,
+  Settings2,
   SlidersHorizontal,
+  Trash2,
   Truck,
   Wine,
 } from 'lucide-vue-next'
-import { CATEGORY_LABELS } from '../presets/scenarios'
+import { CATEGORY_LABELS, CONTAINER_CATALOG } from '../presets/scenarios'
 import { usePackingStore } from '../stores/packingStore'
 
 const store = usePackingStore()
 const seedInput = ref<number>(store.seed)
+const showCustomContainer = ref<boolean>(false)
 
 watch(
   () => store.seed,
@@ -87,27 +91,37 @@ const COG_PRESETS = [
 
     <!-- Scrollable Control Stack -->
     <div class="flex-1 overflow-y-auto p-2.5 space-y-2.5">
-      <!-- 1. Current Container Specs Card -->
-      <section class="bg-[#111827] border border-slate-800/90 rounded-lg p-2.5 space-y-1.5">
+      <!-- 1. Current Container Specs + Custom Dimensions/Weight Editor -->
+      <section class="bg-[#111827] border border-slate-800/90 rounded-lg p-2.5 space-y-2">
         <div class="flex items-center justify-between gap-1">
           <span class="flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300 truncate">
             <Truck class="w-3.5 h-3.5 shrink-0" />
             <span class="truncate">{{ store.container.name }}</span>
           </span>
-          <span class="font-mono text-[10px] text-slate-400 shrink-0">
-            {{ containerVolM3.toFixed(1) }} m³
-          </span>
+          <button
+            type="button"
+            @click="showCustomContainer = !showCustomContainer"
+            :class="[
+              'flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border cursor-pointer shrink-0 transition-colors',
+              showCustomContainer
+                ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/45'
+                : 'bg-slate-900 text-slate-400 border-slate-700/80 hover:text-slate-200',
+            ]"
+          >
+            <Settings2 class="w-2.5 h-2.5" />
+            <span>自定义尺寸/限重</span>
+          </button>
         </div>
 
         <div class="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
           <div class="bg-[#0a101d] border border-slate-800/80 rounded px-2 py-1">
-            <div class="text-slate-500">内廓 L×W×H (mm)</div>
+            <div class="text-slate-500">内廓 mm ({{ containerVolM3.toFixed(1) }}m³)</div>
             <div class="text-slate-200 font-semibold mt-0.5">
               {{ store.container.lengthMm }}×{{ store.container.widthMm }}×{{ store.container.heightMm }}
             </div>
           </div>
           <div class="bg-[#0a101d] border border-slate-800/80 rounded px-2 py-1">
-            <div class="text-slate-500">额定限重 / 货单总重</div>
+            <div class="text-slate-500">限重 / 货单总重</div>
             <div class="text-slate-200 font-semibold mt-0.5">
               {{ store.container.maxWeightKg }} /
               <span
@@ -122,6 +136,95 @@ const COG_PRESETS = [
             </div>
           </div>
         </div>
+
+        <!-- Inline Custom Container Editor -->
+        <div
+          v-if="showCustomContainer"
+          class="pt-2 border-t border-slate-800/90 space-y-2 text-[10px]"
+        >
+          <div class="grid grid-cols-4 gap-1">
+            <button
+              v-for="c in CONTAINER_CATALOG"
+              :key="c.id"
+              type="button"
+              @click="store.updateContainerSpec(c)"
+              :class="[
+                'py-1 px-1 rounded border font-mono text-[9px] cursor-pointer truncate',
+                store.container.id === c.id
+                  ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
+                  : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200',
+              ]"
+            >
+              {{ c.id.toUpperCase() }}
+            </button>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 font-mono">
+            <div>
+              <label class="block text-slate-500 mb-0.5">长 L(mm)</label>
+              <input
+                :value="store.container.lengthMm"
+                @change="
+                  store.updateContainerSpec({
+                    lengthMm: Number(($event.target as HTMLInputElement).value),
+                  })
+                "
+                type="number"
+                min="1000"
+                max="15000"
+                step="50"
+                class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-slate-100"
+              />
+            </div>
+            <div>
+              <label class="block text-slate-500 mb-0.5">宽 W(mm)</label>
+              <input
+                :value="store.container.widthMm"
+                @change="
+                  store.updateContainerSpec({
+                    widthMm: Number(($event.target as HTMLInputElement).value),
+                  })
+                "
+                type="number"
+                min="1000"
+                max="3500"
+                step="20"
+                class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-slate-100"
+              />
+            </div>
+            <div>
+              <label class="block text-slate-500 mb-0.5">高 H(mm)</label>
+              <input
+                :value="store.container.heightMm"
+                @change="
+                  store.updateContainerSpec({
+                    heightMm: Number(($event.target as HTMLInputElement).value),
+                  })
+                "
+                type="number"
+                min="1000"
+                max="3500"
+                step="20"
+                class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-slate-100"
+              />
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-slate-400">最大额定限重 (kg)</span>
+            <input
+              :value="store.container.maxWeightKg"
+              @change="
+                store.updateContainerSpec({
+                  maxWeightKg: Number(($event.target as HTMLInputElement).value),
+                })
+              "
+              type="number"
+              min="500"
+              max="40000"
+              step="100"
+              class="w-24 bg-slate-950 border border-slate-700 rounded px-2 py-1 font-mono text-right text-slate-100"
+            />
+          </div>
+        </div>
       </section>
 
       <!-- 2. 6 Real-Time Physics Constraints -->
@@ -131,7 +234,6 @@ const COG_PRESETS = [
           <span class="font-mono text-[10px] text-slate-500">即时重算</span>
         </div>
 
-        <!-- Constraint 1: Min Base Support Slider (0.50 ~ 1.00) -->
         <div class="pt-0.5">
           <div class="flex justify-between mb-1">
             <span class="text-slate-300">1. 最小底面支撑比</span>
@@ -158,7 +260,6 @@ const COG_PRESETS = [
           />
         </div>
 
-        <!-- Constraints 2..5: Real-Time Boolean Toggles -->
         <div class="space-y-1.5 pt-1 border-t border-slate-800/80">
           <label class="flex items-center justify-between cursor-pointer py-0.5">
             <span class="text-slate-300">2. 禁倒置约束 (keepUp)</span>
@@ -217,7 +318,6 @@ const COG_PRESETS = [
           </label>
         </div>
 
-        <!-- Constraint 6: CoG Safe Zone Threshold -->
         <div class="pt-1.5 border-t border-slate-800/80 space-y-1">
           <div class="flex justify-between">
             <span class="text-slate-300">6. 重心安全区 (X/Z)</span>
@@ -272,7 +372,6 @@ const COG_PRESETS = [
           <button
             type="button"
             @click="applySeedOrder"
-            title="按输入框种子确定性重排"
             class="px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-slate-700 text-cyan-200 border border-slate-700 cursor-pointer whitespace-nowrap"
           >
             应用
@@ -280,7 +379,6 @@ const COG_PRESETS = [
           <button
             type="button"
             @click="generateNextSeed"
-            title="随机切换新种子并重排货单"
             class="flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 cursor-pointer whitespace-nowrap"
           >
             <Dices class="w-3.5 h-3.5" />
@@ -289,23 +387,33 @@ const COG_PRESETS = [
         </div>
       </section>
 
-      <!-- 4. Compact SKU Manifest with Instant Qty Stepper -->
+      <!-- 4. SKU Manifest with + Add SKU, Edit (Pencil) & Delete -->
       <section class="space-y-1.5">
         <div class="flex items-center justify-between px-0.5 text-[11px]">
           <span class="flex items-center gap-1.5 font-semibold text-slate-200">
             <Package class="w-3.5 h-3.5 text-cyan-400" />
-            <span>货物 SKU 清单</span>
+            <span>货物 SKU ({{ totalSkuItems }}件 · {{ totalDemandVolM3.toFixed(1) }}m³)</span>
           </span>
-          <span class="font-mono text-[10px] text-slate-400">
-            {{ totalSkuItems }} 件 · {{ totalDemandVolM3.toFixed(1) }} m³
-          </span>
+          <button
+            type="button"
+            @click="store.openAddSkuModal()"
+            class="flex items-center gap-0.5 px-2 py-0.5 rounded text-[10px] font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 cursor-pointer whitespace-nowrap"
+          >
+            <Plus class="w-3 h-3" />
+            <span>新增 SKU</span>
+          </button>
         </div>
 
         <div class="space-y-1.5">
           <div
             v-for="sku in store.skus"
             :key="sku.skuId"
-            class="relative bg-[#111827] hover:bg-[#152033] border border-slate-800/90 rounded-lg p-2 transition-colors"
+            :class="[
+              'group relative bg-[#111827] hover:bg-[#152033] border rounded-lg p-2 transition-colors',
+              store.highlightedSkuId === sku.skuId
+                ? 'border-amber-400/70 bg-amber-950/20'
+                : 'border-slate-800/90',
+            ]"
           >
             <div
               class="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full"
@@ -313,18 +421,41 @@ const COG_PRESETS = [
             />
 
             <div class="pl-2">
-              <div class="flex items-center justify-between gap-1.5">
-                <span class="text-[11px] font-semibold text-slate-100 truncate">
-                  {{ sku.name }}
-                </span>
-                <span class="text-[9px] px-1 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">
-                  {{ CATEGORY_LABELS[sku.category] }}
-                </span>
+              <div class="flex items-center justify-between gap-1">
+                <div class="flex items-center gap-1 min-w-0">
+                  <span class="text-[11px] font-semibold text-slate-100 truncate">
+                    {{ sku.name }}
+                  </span>
+                  <span class="text-[9px] px-1 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">
+                    {{ CATEGORY_LABELS[sku.category] }}
+                  </span>
+                </div>
+                <div class="flex items-center gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    @click="store.openEditSkuModal(sku.skuId)"
+                    title="编辑 SKU 参数"
+                    class="p-1 rounded text-slate-500 hover:text-cyan-300 hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    <Pencil class="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    @click="store.deleteSku(sku.skuId)"
+                    title="删除此 SKU"
+                    class="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    <Trash2 class="w-3 h-3" />
+                  </button>
+                </div>
               </div>
 
               <div class="font-mono text-[10px] text-slate-400 mt-0.5">
                 {{ sku.lengthMm }}×{{ sku.widthMm }}×{{ sku.heightMm }}mm ·
                 {{ sku.weightKg }}kg
+                <span v-if="!sku.fragile" class="text-slate-500">
+                  · 承压{{ sku.maxTopLoadKg }}kg
+                </span>
               </div>
 
               <div class="flex items-center justify-between gap-1.5 mt-1.5 pt-1 border-t border-slate-800/75">

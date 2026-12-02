@@ -47,6 +47,7 @@ export class CargoRenderer {
   private xrayMode = false
   private hoveredId: string | null = null
   private selectedId: string | null = null
+  private highlightedSkuId: string | null = null
 
   constructor() {
     this.textures = {
@@ -158,6 +159,12 @@ export class CargoRenderer {
     this.syncVisualState(false)
   }
 
+  public setHighlightedSku(skuId: string | null): void {
+    if (this.highlightedSkuId === skuId) return
+    this.highlightedSkuId = skuId
+    this.syncVisualState(false)
+  }
+
   public getPickableMeshes(): THREE.Object3D[] {
     const meshes: THREE.Object3D[] = []
     this.entries.forEach((e) => {
@@ -245,22 +252,33 @@ export class CargoRenderer {
       const id = placement.itemId
       const isHovered = this.hoveredId === id
       const isSelected = this.selectedId === id
+      const isSkuHighlighted =
+        this.highlightedSkuId !== null &&
+        placement.skuId === this.highlightedSkuId
+      const hasFocusFilter =
+        this.selectedId !== null || this.highlightedSkuId !== null
 
       if (this.xrayMode) {
         material.transparent = true
         material.depthWrite = false
         if (isSelected || isHovered) {
-          material.opacity = 0.72
+          material.opacity = 0.78
           material.emissive.set('#0284c7')
-          material.emissiveIntensity = 0.35
+          material.emissiveIntensity = 0.36
           edgeMaterial.color.set('#38bdf8')
           edgeMaterial.opacity = 1
+        } else if (isSkuHighlighted) {
+          material.opacity = 0.76
+          material.emissive.set('#d97706')
+          material.emissiveIntensity = 0.38
+          edgeMaterial.color.set('#fbbf24')
+          edgeMaterial.opacity = 1
         } else {
-          material.opacity = 0.3
+          material.opacity = hasFocusFilter ? 0.16 : 0.3
           material.emissive.set('#000000')
           material.emissiveIntensity = 0
           edgeMaterial.color.set(placement.color)
-          edgeMaterial.opacity = 0.92
+          edgeMaterial.opacity = hasFocusFilter ? 0.4 : 0.92
         }
       } else if (isSelected || isHovered) {
         material.transparent = false
@@ -270,14 +288,22 @@ export class CargoRenderer {
         material.emissiveIntensity = isSelected ? 0.34 : 0.22
         edgeMaterial.color.set('#38bdf8')
         edgeMaterial.opacity = 1
-      } else if (this.selectedId) {
+      } else if (isSkuHighlighted) {
+        material.transparent = false
+        material.depthWrite = true
+        material.opacity = 1
+        material.emissive.set('#d97706')
+        material.emissiveIntensity = 0.38
+        edgeMaterial.color.set('#fbbf24')
+        edgeMaterial.opacity = 1
+      } else if (hasFocusFilter) {
         material.transparent = true
         material.depthWrite = true
-        material.opacity = 0.36
+        material.opacity = 0.26
         material.emissive.set('#000000')
         material.emissiveIntensity = 0
         edgeMaterial.color.set('#1e293b')
-        edgeMaterial.opacity = 0.45
+        edgeMaterial.opacity = 0.38
       } else {
         material.transparent = false
         material.depthWrite = true

@@ -32,6 +32,7 @@ function syncFullScene(snapCamera = false) {
   sceneManager.setPlacements(store.currentResult.placements, store.currentStep)
   sceneManager.setXrayMode(store.xrayMode)
   sceneManager.setSelectedItem(store.selectedItemId)
+  sceneManager.setHighlightedSku(store.highlightedSkuId)
   sceneManager.updateCoG(
     store.liveCoG,
     store.constraints,
@@ -47,7 +48,7 @@ onMounted(() => {
       store.hoveredItemId = evt ? evt.placement.itemId : null
     },
     onSelect: (itemId) => {
-      store.selectedItemId = itemId
+      store.selectItem(itemId)
     },
   })
   syncFullScene(true)
@@ -103,6 +104,13 @@ watch(
   () => store.selectedItemId,
   (id) => {
     sceneManager?.setSelectedItem(id)
+  }
+)
+
+watch(
+  () => store.highlightedSkuId,
+  (skuId) => {
+    sceneManager?.setHighlightedSku(skuId)
   }
 )
 

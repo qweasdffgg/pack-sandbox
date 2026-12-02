@@ -1,11 +1,18 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { Monitor } from 'lucide-vue-next'
+import {
+  AlertCircle,
+  CheckCircle2,
+  Info,
+  Monitor,
+  X,
+} from 'lucide-vue-next'
 import { usePackingStore } from './stores/packingStore'
 import TopBar from './components/TopBar.vue'
 import LeftControlPanel from './components/LeftControlPanel.vue'
 import Viewport3D from './components/Viewport3D.vue'
-import RightPanelShell from './components/RightPanelShell.vue'
+import RightAnalysisPanel from './components/RightAnalysisPanel.vue'
+import SkuEditorModal from './components/SkuEditorModal.vue'
 
 const store = usePackingStore()
 
@@ -19,8 +26,15 @@ function handleResize() {
 }
 
 function handleKeyDown(e: KeyboardEvent) {
+  if (e.code === 'Escape') {
+    store.clearSelectionsOrModal()
+    return
+  }
+
   const tag = (e.target as HTMLElement | null)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+  if (store.isSkuModalOpen) return
+
   if (e.code === 'Space') {
     e.preventDefault()
     store.togglePlay()
@@ -28,15 +42,12 @@ function handleKeyDown(e: KeyboardEvent) {
     store.stepForward()
   } else if (e.code === 'ArrowLeft') {
     store.stepBackward()
-  } else if (e.code === 'Escape') {
-    store.selectedItemId = null
   }
 }
 
 onMounted(() => {
   window.addEventListener('resize', handleResize)
   window.addEventListener('keydown', handleKeyDown)
-  // Trigger initial Web Worker verification solve for default 20GP preset
   store.solveBothInWorker()
 })
 
@@ -48,7 +59,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="h-screen w-screen flex flex-col bg-[#0B0F17] text-slate-100 overflow-hidden">
+  <div class="h-screen w-screen flex flex-col bg-[#0B0F17] text-slate-100 overflow-hidden relative">
     <!-- Narrow Viewport (<1024px) Non-Blocking Widescreen Advisory Bar -->
     <div
       v-if="windowWidth < 1024 && !dismissNarrowBanner"
@@ -72,11 +83,46 @@ onBeforeUnmount(() => {
     <!-- Top Command Bar (48px) -->
     <TopBar />
 
+    <!-- Global Non-Blocking Dark Toast Banner (positioned cleanly below floating KPI bar) -->
+    <div
+      v-if="store.toast"
+      role="status"
+      :class="[
+        'fixed top-[102px] left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-3.5 py-2 rounded-lg border shadow-2xl backdrop-blur-xl flex items-center gap-2 text-xs',
+        store.toast.type === 'error'
+          ? 'bg-rose-950/95 border-rose-500/60 text-rose-100'
+          : store.toast.type === 'success'
+            ? 'bg-emerald-950/95 border-emerald-500/55 text-emerald-100'
+            : 'bg-slate-900/95 border-cyan-500/50 text-cyan-100',
+      ]"
+    >
+      <AlertCircle
+        v-if="store.toast.type === 'error'"
+        class="w-4 h-4 text-rose-400 shrink-0"
+      />
+      <CheckCircle2
+        v-else-if="store.toast.type === 'success'"
+        class="w-4 h-4 text-emerald-400 shrink-0"
+      />
+      <Info v-else class="w-4 h-4 text-cyan-400 shrink-0" />
+      <span>{{ store.toast.text }}</span>
+      <button
+        type="button"
+        @click="store.clearToast()"
+        class="p-0.5 rounded hover:bg-white/10 text-slate-300 cursor-pointer ml-1"
+      >
+        <X class="w-3.5 h-3.5" />
+      </button>
+    </div>
+
     <!-- Main 3-Pane Desktop Engineering Workbench -->
     <div class="flex-1 flex min-h-0 overflow-hidden">
       <LeftControlPanel v-show="!store.leftCollapsed" />
       <Viewport3D />
-      <RightPanelShell v-show="!store.rightCollapsed" />
+      <RightAnalysisPanel v-show="!store.rightCollapsed" />
     </div>
+
+    <!-- SKU Add / Edit Modal -->
+    <SkuEditorModal />
   </div>
 </template>
